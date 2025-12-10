@@ -186,7 +186,7 @@ export function SessionViewer({ id }: SessionViewerProps) {
         src={`${session?.debugUrl}${
           session?.debugUrl?.includes("?") ? "&" : "?"
         }clipboardBridge=true`}
-        sandbox="allow-same-origin allow-scripts allow-clipboard-write allow-clipboard-read"
+        sandbox="allow-same-origin allow-scripts allow-clipboard-write allow-clipboard-read allow-forms allow-modals allow-popups"
         className="w-full max-h-full aspect-[16/10] border border-[var(--gray-6)]"
         allow="clipboard-read; clipboard-write"
       />

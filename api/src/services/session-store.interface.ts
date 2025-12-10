@@ -1,6 +1,7 @@
 import { SessionDetails } from "../modules/sessions/sessions.schema.js";
 import { IProxyServer } from "../utils/proxy.js";
 import { SessionBrowser } from "./session-browser.js";
+import WebSocket from "ws";
 
 /**
  * Extended Session type with runtime objects
@@ -15,6 +16,7 @@ export type RuntimeSession = SessionDetails & {
   userId?: string; // Optional user ID for future multi-tenant support
   userDataDir?: string; // Path to user data directory (for cleanup)
   persist?: boolean; // Whether to persist user data after session ends
+  websocketConnections?: Set<WebSocket>; // Active WebSocket connections for this session
 };
 
 /**

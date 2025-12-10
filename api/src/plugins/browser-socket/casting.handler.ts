@@ -69,6 +69,10 @@ export async function handleCastSession(
 
     let heartbeatInterval: NodeJS.Timeout | null = null;
 
+    // Register this WebSocket connection with the session
+    session.websocketConnections = session.websocketConnections || new Set();
+    session.websocketConnections.add(ws);
+
     const handleSessionCleanup = () => {
       if (heartbeatInterval) {
         clearInterval(heartbeatInterval);
@@ -103,6 +107,9 @@ export async function handleCastSession(
           console.error("Error during screencast cleanup:", err);
         }
       }
+
+      // Unregister this WebSocket connection from the session
+      session.websocketConnections?.delete(ws);
 
       // Note: We don't disconnect the browser because it's owned by the session
       // The session will manage browser lifecycle

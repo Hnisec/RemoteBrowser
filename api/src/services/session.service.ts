@@ -234,6 +234,7 @@ export class SessionService {
       userId,
       userDataDir: undefined, // Will be set after creating directory
       persist: persist ?? false,
+      websocketConnections: new Set(), // Initialize WebSocket connection set
     };
 
     // Set up user data directory (each session has its own)
@@ -358,31 +359,44 @@ export class SessionService {
         await session.sessionBrowser.shutdown();
       }
 
+      // Close all active WebSocket connections
+      if (session.websocketConnections && session.websocketConnections.size > 0) {
+        this.logger.info(
+          {
+            sessionId,
+            connectionCount: session.websocketConnections.size,
+          },
+          "[SessionService] Closing active WebSocket connections",
+        );
+
+        for (const ws of session.websocketConnections) {
+          try {
+            if (ws.readyState === 1) {
+              // WebSocket.OPEN
+              ws.close(1000, "Session released");
+            }
+          } catch (error) {
+            this.logger.warn(
+              {
+                sessionId,
+                error,
+              },
+              "[SessionService] Error closing WebSocket connection",
+            );
+          }
+        }
+        session.websocketConnections.clear();
+      }
+
       // Close proxy
       await session.proxyServer?.close(true);
 
       // Clean up temporary user data directory if not persisting
+      // Note: In the new multi-session architecture, all session-related files
+      // (downloads, screenshots, recordings) are stored in userDataDir and will
+      // be cleaned up together. FileService is only used by legacy CDPService.
       if (session.userDataDir && !session.persist) {
-        try {
-          await rm(session.userDataDir, { recursive: true, force: true });
-          this.logger.debug(
-            {
-              sessionId,
-              userDataDir: session.userDataDir,
-            },
-            "[SessionService] Cleaned up temporary user data directory",
-          );
-        } catch (error) {
-          // Log error but don't fail the session release
-          this.logger.warn(
-            {
-              sessionId,
-              userDataDir: session.userDataDir,
-              error,
-            },
-            "[SessionService] Failed to clean up user data directory",
-          );
-        }
+        await this.cleanupUserDataDir(sessionId, session.userDataDir);
       }
 
       // Remove from store
@@ -410,6 +424,81 @@ export class SessionService {
         "[SessionService] Error ending session",
       );
       throw error;
+    }
+  }
+
+  /**
+   * Clean up user data directory with retry and verification
+   */
+  private async cleanupUserDataDir(sessionId: string, userDataDir: string): Promise<void> {
+    const maxRetries = 3;
+    const retryDelayMs = 1000;
+
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        // Attempt to remove the directory
+        await rm(userDataDir, { recursive: true, force: true });
+
+        // Verify the directory was actually deleted
+        try {
+          await mkdir(userDataDir, { recursive: false });
+          // If we can create it, it was deleted. Clean up the test dir.
+          await rm(userDataDir, { recursive: true, force: true });
+
+          this.logger.debug(
+            {
+              sessionId,
+              userDataDir,
+              attempt,
+            },
+            "[SessionService] User data directory cleaned successfully",
+          );
+          return; // Success
+        } catch (verifyError: any) {
+          // If mkdir fails with EEXIST, directory still exists
+          if (verifyError.code === "EEXIST") {
+            throw new Error("Directory still exists after deletion attempt");
+          }
+          // Other errors mean directory is gone (good)
+          this.logger.debug(
+            {
+              sessionId,
+              userDataDir,
+              attempt,
+            },
+            "[SessionService] User data directory verified as deleted",
+          );
+          return; // Success
+        }
+      } catch (error) {
+        const isLastAttempt = attempt === maxRetries;
+
+        if (isLastAttempt) {
+          // Log error but don't fail the session release
+          this.logger.error(
+            {
+              sessionId,
+              userDataDir,
+              error,
+              attempts: maxRetries,
+            },
+            "[SessionService] Failed to clean up user data directory after all retries",
+          );
+        } else {
+          this.logger.warn(
+            {
+              sessionId,
+              userDataDir,
+              error,
+              attempt,
+              nextRetryIn: retryDelayMs,
+            },
+            "[SessionService] Failed to clean up user data directory, retrying",
+          );
+          // Wait before retry
+          await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+        }
+      }
     }
   }
 
@@ -488,9 +577,16 @@ export class SessionService {
       "[SessionService] Shutting down all sessions",
     );
 
-    for (const session of sessions) {
+    // Shutdown all sessions with timeout protection
+    const shutdownPromises = sessions.map(async (session) => {
       try {
-        await this.endSession(session.id);
+        // Add 10 second timeout for each session shutdown
+        await Promise.race([
+          this.endSession(session.id),
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error("Session shutdown timeout")), 10000),
+          ),
+        ]);
       } catch (error) {
         this.logger.error(
           {
@@ -499,7 +595,45 @@ export class SessionService {
           },
           "[SessionService] Error shutting down session",
         );
+
+        // Force cleanup if shutdown fails
+        try {
+          if (session.sessionBrowser) {
+            const browser = session.sessionBrowser.getBrowser();
+            if (browser) {
+              const browserProcess = browser.process();
+              if (browserProcess && browserProcess.pid) {
+                process.kill(browserProcess.pid, "SIGKILL");
+                this.logger.warn(
+                  { sessionId: session.id, pid: browserProcess.pid },
+                  "[SessionService] Force killed browser process after shutdown failure",
+                );
+              }
+            }
+          }
+        } catch (killError) {
+          this.logger.error(
+            {
+              sessionId: session.id,
+              error: killError,
+            },
+            "[SessionService] Failed to force kill browser process",
+          );
+        }
       }
+    });
+
+    // Wait for all shutdowns to complete with overall timeout
+    try {
+      await Promise.race([
+        Promise.all(shutdownPromises),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("Overall shutdown timeout")), 30000),
+        ),
+      ]);
+      this.logger.info("[SessionService] All sessions shut down successfully");
+    } catch (error) {
+      this.logger.error({ error }, "[SessionService] Shutdown completed with errors or timeout");
     }
   }
 

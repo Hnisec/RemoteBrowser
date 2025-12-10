@@ -71,9 +71,35 @@ export class SessionBrowser {
 
   async shutdown(): Promise<void> {
     if (this.browser) {
-      await this.browser.close();
-      this.browser = null;
-      this.logger.info("[SessionBrowser] Browser closed");
+      try {
+        // Try graceful shutdown first
+        await this.browser.close();
+        this.logger.info("[SessionBrowser] Browser closed gracefully");
+      } catch (error) {
+        this.logger.warn(
+          { error },
+          "[SessionBrowser] Failed to close browser gracefully, attempting force kill",
+        );
+
+        // If graceful shutdown fails, force kill the process
+        try {
+          const browserProcess = this.browser.process();
+          if (browserProcess && browserProcess.pid) {
+            process.kill(browserProcess.pid, "SIGKILL");
+            this.logger.info(
+              { pid: browserProcess.pid },
+              "[SessionBrowser] Browser process force killed",
+            );
+          }
+        } catch (killError) {
+          this.logger.error(
+            { error: killError },
+            "[SessionBrowser] Failed to force kill browser process",
+          );
+        }
+      } finally {
+        this.browser = null;
+      }
     }
   }
 

@@ -335,38 +335,6 @@
               fill: #4CAF50; /* Green for secure connections */
           }
 
-          /* DevTools toggle button */
-          .devtools-toggle {
-              width: 28px;
-              height: 28px;
-              border: none;
-              background: transparent;
-              color: var(--icon-color);
-              cursor: pointer;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              font-size: 18px;
-              padding: 0;
-              border-radius: 4px;
-              transition: all 0.2s;
-              margin-left: 8px;
-          }
-
-          .devtools-toggle:hover {
-              color: var(--icon-hover-color);
-              background: rgba(255, 255, 255, 0.1);
-          }
-
-          .devtools-toggle svg {
-              transform: rotate(0deg);
-              transition: transform 0.3s ease;
-          }
-
-          .container.devtools-open .devtools-toggle svg {
-              transform: rotate(180deg);
-          }
-
           /* Release button styles */
           .release-button {
               margin-left: 8px;
@@ -740,11 +708,6 @@
                     </div>
                     <input type="text" id="url-text" class="url-input" value="Session connecting..." disabled <%= interactive ? "" : "readonly" %>>
                 </div>
-                <button class="devtools-toggle" id="devtools-toggle">
-                    <svg class="icon" viewBox="0 0 24 24">
-                        <path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z"/>
-                    </svg>
-                </button>
                 <button class="release-button" id="release-button">
                     释放Session
                 </button>
@@ -881,17 +844,7 @@
 
           // DevTools panel management
           const container = document.querySelector('.container');
-          const devtoolsToggle = document.getElementById('devtools-toggle');
           const sidebarTabs = document.querySelectorAll('.sidebar-tab');
-
-          // Toggle DevTools panel
-          function toggleDevtools() {
-              container.classList.toggle('devtools-open');
-          }
-
-          if (devtoolsToggle) {
-              devtoolsToggle.addEventListener('click', toggleDevtools);
-          }
 
           // Switch between sidebar tabs
           sidebarTabs.forEach(tab => {
