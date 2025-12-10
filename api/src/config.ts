@@ -1,4 +1,5 @@
 import { FastifyServerOptions } from "fastify";
+import pino from "pino";
 import { env } from "./env.js";
 import stringify from "json-stringify-safe";
 
@@ -46,3 +47,24 @@ export const loggingConfig: LoggingConfig = {
   production: {},
   test: false,
 };
+
+// Create a standalone logger for use outside of Fastify request context
+export function createLogger(name: string) {
+  const isDevelopment = process.env.NODE_ENV !== "production";
+
+  return pino({
+    name,
+    level: process.env.LOG_LEVEL || (isDevelopment ? "debug" : "info"),
+    ...(isDevelopment
+      ? {
+          transport: {
+            target: "pino-pretty",
+            options: {
+              translateTime: "HH:MM:ss Z",
+              ignore: "pid,hostname",
+            },
+          },
+        }
+      : {}),
+  });
+}

@@ -91,6 +91,39 @@ const envSchema = z.object({
   SESSION_STORE_TYPE: z.enum(["memory", "redis"]).default("memory"),
   REDIS_URL: z.string().optional(),
   NODE_ID: z.string().optional(), // For Phase 2: identify this instance
+
+  // Database configuration (PostgreSQL)
+  DATABASE_URL: z.string().optional(),
+  DB_HOST: z.string().optional().default("localhost"),
+  DB_PORT: z
+    .string()
+    .optional()
+    .transform((val) => (val ? parseInt(val, 10) : 5432))
+    .default("5432"),
+  DB_NAME: z.string().optional().default("steel_browser"),
+  DB_USER: z.string().optional().default("postgres"),
+  DB_PASSWORD: z.string().optional().default(""),
+  DB_SSL: z
+    .string()
+    .optional()
+    .transform((val) => val === "true" || val === "1")
+    .default("false"),
+
+  // JWT configuration
+  JWT_SECRET: z.string().optional().default("steel-browser-secret-change-in-production"),
+  JWT_EXPIRES_IN: z.string().optional().default("24h"),
+
+  // Admin initialization
+  ADMIN_USERNAME: z.string().optional(),
+  ADMIN_PASSWORD: z.string().optional(),
+  ADMIN_EMAIL: z.string().optional(),
+
+  // User quota configuration
+  USER_MAX_CONCURRENT_SESSIONS: z
+    .string()
+    .optional()
+    .transform((val) => (val ? parseInt(val, 10) : 2))
+    .default("2"),
 });
 
 export const env = envSchema.parse(process.env);
