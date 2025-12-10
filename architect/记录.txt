@@ -12,4 +12,4 @@ npm run db:migrate -w api
 完成该部，会创建数据库、表、数据
 
 2. 测试admin用户
-testadmin/Test123456!/NewTest123456!
+testadmin/NewTest123456!
