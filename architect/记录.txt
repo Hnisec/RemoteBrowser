@@ -1,0 +1,15 @@
+1. 完成数据库迁移
+# 配置环境变量
+export DB_HOST=localhost
+export DB_PORT=5432
+export DB_NAME=steel_browser
+export DB_USER=postgres
+export DB_PASSWORD=your_password
+
+# 运行数据库迁移
+npm run db:migrate -w api
+
+完成该部，会创建数据库、表、数据
+
+2. 测试admin用户
+testadmin/Test123456!/NewTest123456!

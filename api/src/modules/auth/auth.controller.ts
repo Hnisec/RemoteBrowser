@@ -1,0 +1,143 @@
+import { FastifyRequest, FastifyReply } from "fastify";
+import { userRepository } from "../../database/repositories/user.repository.js";
+import { comparePassword } from "../../utils/password.js";
+import { generateToken } from "../../utils/jwt.js";
+import { Errors } from "../../utils/errors.js";
+import { env } from "../../env.js";
+import type { LoginInput, LoginResponse, UserInfo } from "./auth.schema.js";
+
+/**
+ * Handle user login
+ * POST /v1/auth/login
+ */
+export async function loginHandler(
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<LoginResponse> {
+  const body = request.body as LoginInput;
+  const { username, password } = body;
+
+  // Find user by username
+  const user = await userRepository.findByUsername(username);
+
+  if (!user) {
+    throw Errors.invalidCredentials();
+  }
+
+  // Check if user is active
+  if (!user.is_active) {
+    throw Errors.accountDisabled();
+  }
+
+  // Verify password
+  const isValidPassword = await comparePassword(password, user.password_hash);
+
+  if (!isValidPassword) {
+    throw Errors.invalidCredentials();
+  }
+
+  // Update last login time
+  await userRepository.updateLastLogin(user.id);
+
+  // Generate JWT token
+  const token = generateToken({
+    userId: user.id,
+    username: user.username,
+    role: user.role,
+  });
+
+  return {
+    token,
+    user: {
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      role: user.role,
+    },
+    expiresIn: env.JWT_EXPIRES_IN,
+  };
+}
+
+/**
+ * Handle user logout
+ * POST /v1/auth/logout
+ */
+export async function logoutHandler(
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<{ message: string }> {
+  // JWT is stateless, so we just return success
+  // In the future, we could implement a token blacklist
+  return {
+    message: "Logged out successfully",
+  };
+}
+
+/**
+ * Get current user info
+ * GET /v1/auth/me
+ */
+export async function getMeHandler(
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<UserInfo> {
+  if (!request.user) {
+    throw Errors.tokenMissing();
+  }
+
+  const user = await userRepository.findById(request.user.userId);
+
+  if (!user) {
+    throw Errors.userNotFound();
+  }
+
+  if (!user.is_active) {
+    throw Errors.accountDisabled();
+  }
+
+  return {
+    id: user.id,
+    username: user.username,
+    email: user.email,
+    role: user.role,
+    is_active: user.is_active,
+    created_at: user.created_at.toISOString(),
+    last_login_at: user.last_login_at?.toISOString() || null,
+  };
+}
+
+/**
+ * Change password
+ * POST /v1/auth/change-password
+ */
+export async function changePasswordHandler(
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<{ message: string }> {
+  if (!request.user) {
+    throw Errors.tokenMissing();
+  }
+
+  const body = request.body as { currentPassword: string; newPassword: string };
+  const { currentPassword, newPassword } = body;
+
+  const user = await userRepository.findById(request.user.userId);
+
+  if (!user) {
+    throw Errors.userNotFound();
+  }
+
+  // Verify current password
+  const isValidPassword = await comparePassword(currentPassword, user.password_hash);
+
+  if (!isValidPassword) {
+    throw Errors.invalidCredentials();
+  }
+
+  // Update password
+  await userRepository.update(user.id, { password: newPassword });
+
+  return {
+    message: "Password changed successfully",
+  };
+}

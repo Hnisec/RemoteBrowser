@@ -3,9 +3,11 @@ import fastifyCors from "@fastify/cors";
 import fastifySensible from "@fastify/sensible";
 import steelBrowserPlugin from "./steel-browser-plugin.js";
 import uiPlugin from "./plugins/ui-plugin.js";
-import { loggingConfig } from "./config.js";
+import { loggingConfig, createLogger } from "./config.js";
 import { MB } from "./utils/size.js";
 import path from "node:path";
+import { testConnection, closePool } from "./database/connection.js";
+import { env } from "./env.js";
 
 const HOST = process.env.HOST ?? "0.0.0.0";
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
@@ -35,7 +37,32 @@ const setupServer = async () => {
 };
 
 const startServer = async () => {
+  const logger = createLogger("startup");
+
   try {
+    // Test database connection before starting server
+    logger.info("Testing database connection...");
+    logger.info(
+      {
+        host: env.DB_HOST,
+        port: env.DB_PORT,
+        database: env.DB_NAME,
+        user: env.DB_USER,
+        ssl: env.DB_SSL,
+      },
+      "Database configuration",
+    );
+
+    const dbConnected = await testConnection();
+    if (!dbConnected) {
+      logger.fatal("Failed to connect to database. Server cannot start.");
+      logger.fatal("Please check your database configuration in .env file:");
+      logger.fatal("  - DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD");
+      logger.fatal("  - Or use DATABASE_URL for connection string");
+      process.exit(1);
+    }
+    logger.info("Database connection successful");
+
     await setupServer();
     await server.listen({ port: PORT, host: HOST });
 
@@ -49,6 +76,10 @@ const startServer = async () => {
           server.log.info("Cleaning up all browser sessions...");
           await server.sessionService.shutdown();
         }
+
+        // Close database connection pool
+        server.log.info("Closing database connection pool...");
+        await closePool();
 
         // Close Fastify server
         await server.close();

@@ -1,0 +1,173 @@
+import { FastifyPluginAsync, FastifyRequest, FastifyReply } from "fastify";
+import fp from "fastify-plugin";
+import { verifyToken, DecodedToken } from "../utils/jwt.js";
+import { Errors } from "../utils/errors.js";
+
+// Extend Fastify types
+declare module "fastify" {
+  interface FastifyRequest {
+    user?: DecodedToken;
+  }
+}
+
+export interface AuthOptions {
+  /** Routes that don't require authentication */
+  excludePaths?: string[];
+  /** Route prefixes that don't require authentication */
+  excludePrefixes?: string[];
+}
+
+const defaultExcludePaths = ["/v1/auth/login", "/health", "/docs", "/reference"];
+
+const defaultExcludePrefixes = [
+  "/v1/sessions", // Keep existing session API compatible with API keys
+  "/v1/health",
+  "/scalar",
+];
+
+/**
+ * Extract JWT token from Authorization header
+ */
+function extractToken(request: FastifyRequest): string | null {
+  const authHeader = request.headers.authorization;
+  if (!authHeader) {
+    return null;
+  }
+
+  const parts = authHeader.split(" ");
+  if (parts.length !== 2 || parts[0].toLowerCase() !== "bearer") {
+    return null;
+  }
+
+  return parts[1];
+}
+
+/**
+ * Check if the path should be excluded from authentication
+ */
+function isExcludedPath(path: string, excludePaths: string[], excludePrefixes: string[]): boolean {
+  // Check exact matches
+  if (excludePaths.includes(path)) {
+    return true;
+  }
+
+  // Check prefix matches
+  for (const prefix of excludePrefixes) {
+    if (path.startsWith(prefix)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Authentication plugin for Fastify
+ * Validates JWT tokens and injects user context into requests
+ */
+const authPlugin: FastifyPluginAsync<AuthOptions> = async (fastify, options) => {
+  const excludePaths = options.excludePaths || defaultExcludePaths;
+  const excludePrefixes = options.excludePrefixes || defaultExcludePrefixes;
+
+  // Decorate request with user property
+  fastify.decorateRequest("user", undefined);
+
+  // Add authentication hook
+  fastify.addHook("onRequest", async (request, reply) => {
+    // Skip authentication for excluded paths
+    if (isExcludedPath(request.url, excludePaths, excludePrefixes)) {
+      return;
+    }
+
+    const token = extractToken(request);
+
+    if (!token) {
+      throw Errors.tokenMissing();
+    }
+
+    const decoded = verifyToken(token);
+
+    if (!decoded) {
+      throw Errors.tokenInvalid();
+    }
+
+    // Attach user info to request
+    request.user = decoded;
+  });
+};
+
+export const authenticationPlugin = fp(authPlugin, {
+  name: "authentication",
+  fastify: "5.x",
+});
+
+/**
+ * Require authentication middleware
+ * Use this for routes that always require authentication
+ * Extracts and validates JWT token from Authorization header
+ */
+export async function requireAuth(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  // If user is already set by the auth plugin, we're good
+  if (request.user) {
+    return;
+  }
+
+  // Otherwise, extract and validate token ourselves
+  const token = extractToken(request);
+
+  if (!token) {
+    throw Errors.tokenMissing();
+  }
+
+  const decoded = verifyToken(token);
+
+  if (!decoded) {
+    throw Errors.tokenInvalid();
+  }
+
+  // Attach user info to request
+  request.user = decoded;
+}
+
+/**
+ * Require admin role middleware
+ * Use this for routes that require admin privileges
+ * Extracts and validates JWT token from Authorization header
+ */
+export async function requireAdmin(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  // First ensure user is authenticated
+  if (!request.user) {
+    const token = extractToken(request);
+
+    if (!token) {
+      throw Errors.tokenMissing();
+    }
+
+    const decoded = verifyToken(token);
+
+    if (!decoded) {
+      throw Errors.tokenInvalid();
+    }
+
+    request.user = decoded;
+  }
+
+  if (request.user.role !== "admin") {
+    throw Errors.adminRequired();
+  }
+}
+
+/**
+ * Optional authentication middleware
+ * Extracts user if token is present, but doesn't require it
+ */
+export async function optionalAuth(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  const token = extractToken(request);
+
+  if (token) {
+    const decoded = verifyToken(token);
+    if (decoded) {
+      request.user = decoded;
+    }
+  }
+}

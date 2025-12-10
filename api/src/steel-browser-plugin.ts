@@ -18,6 +18,7 @@ import {
   seleniumRoutes,
   sessionsRoutes,
 } from "./routes.js";
+import { authRoutes } from "./modules/auth/auth.routes.js";
 import { fileURLToPath } from "node:url";
 import ejs from "ejs";
 import type { CDPService } from "./services/cdp/cdp.service.js";
@@ -77,6 +78,7 @@ const steelBrowserPlugin: FastifyPluginAsync<SteelBrowserConfig> = async (fastif
   await fastify.register(browserSessionPlugin);
 
   // Routes
+  await fastify.register(authRoutes, { prefix: "/v1/auth" });
   await fastify.register(actionsRoutes, { prefix: "/v1" });
   await fastify.register(sessionsRoutes, { prefix: "/v1" });
   await fastify.register(cdpRoutes, { prefix: "/v1" });
