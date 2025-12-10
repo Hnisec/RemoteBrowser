@@ -1,9 +1,16 @@
 import { CDPService } from "../../services/cdp/cdp.service.js";
 import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { getErrors } from "../../utils/errors.js";
-import { CreateSessionRequest, SessionDetails, SessionStreamRequest } from "./sessions.schema.js";
+import { getErrors, Errors } from "../../utils/errors.js";
+import {
+  CreateSessionRequest,
+  SessionDetails,
+  SessionStreamRequest,
+  SessionListRequest,
+} from "./sessions.schema.js";
 import { CookieData } from "../../services/context/types.js";
 import { getUrl, getBaseUrl } from "../../utils/url.js";
+import { browserSessionRepository } from "../../database/repositories/browser-session.repository.js";
+import { projectRepository } from "../../database/repositories/project.repository.js";
 
 export const handleLaunchBrowserSession = async (
   server: FastifyInstance,
@@ -13,6 +20,9 @@ export const handleLaunchBrowserSession = async (
   try {
     const {
       sessionId,
+      projectId,
+      name,
+      targetUrl,
       proxyUrl,
       userDataDir,
       persist,
@@ -33,7 +43,33 @@ export const handleLaunchBrowserSession = async (
       headless,
     } = request.body;
 
-    return await server.sessionService.startSession({
+    // Get user from request (set by auth middleware if authenticated)
+    const userId = request.user?.userId;
+
+    // Determine project to use
+    let resolvedProjectId = projectId;
+
+    // If user is authenticated but no project specified, use default project
+    if (userId && !projectId) {
+      const defaultProject = await projectRepository.findDefaultByOwner(userId);
+      if (defaultProject) {
+        resolvedProjectId = defaultProject.id;
+      }
+    }
+
+    // Validate project ownership if projectId is specified and user is authenticated
+    if (userId && projectId) {
+      const project = await projectRepository.findById(projectId);
+      if (!project) {
+        throw Errors.projectNotFound(projectId);
+      }
+      // Allow access if owner or admin
+      if (project.owner_id !== userId && request.user?.role !== "admin") {
+        throw Errors.accessDenied("project");
+      }
+    }
+
+    const sessionDetails = await server.sessionService.startSession({
       sessionId,
       proxyUrl,
       userDataDir,
@@ -56,7 +92,35 @@ export const handleLaunchBrowserSession = async (
       userPreferences,
       deviceConfig,
       headless,
+      userId,
+      projectId: resolvedProjectId,
+      name,
+      targetUrl,
     });
+
+    // Save session to database if user is authenticated
+    if (userId) {
+      await browserSessionRepository.create({
+        id: sessionDetails.id,
+        user_id: userId,
+        project_id: resolvedProjectId,
+        name: name,
+        target_url: targetUrl,
+        config: request.body,
+      });
+    }
+
+    // Add extended info to response
+    const webViewerUrl = `${getBaseUrl()}?sessionId=${sessionDetails.id}`;
+
+    return {
+      ...sessionDetails,
+      webViewerUrl,
+      userId,
+      projectId: resolvedProjectId,
+      name,
+      targetUrl,
+    };
   } catch (e: unknown) {
     server.log.error({ err: e }, "Failed lauching browser session");
     const error = getErrors(e);
@@ -74,7 +138,24 @@ export const handleExitBrowserSession = async (
     // or fallback to ending first available session (/sessions/release)
     const sessionId = request.params?.sessionId;
 
+    // If user is authenticated, check session ownership
+    const userId = request.user?.userId;
+    if (userId && sessionId) {
+      const dbSession = await browserSessionRepository.findById(sessionId);
+      if (dbSession && dbSession.user_id !== userId && request.user?.role !== "admin") {
+        throw Errors.accessDenied("session");
+      }
+    }
+
     const sessionDetails = await server.sessionService.endSession(sessionId);
+
+    // Update session status in database
+    if (sessionDetails && userId) {
+      await browserSessionRepository.update(sessionDetails.id, {
+        status: "released",
+        ended_at: new Date(),
+      });
+    }
 
     reply.send({
       success: true,
@@ -105,24 +186,72 @@ export const handleGetSessionDetails = async (
   const sessionId = request.params.sessionId;
 
   try {
+    // First try to get from memory (running sessions)
     const session = await server.sessionService.getSession(sessionId);
 
+    // If user is authenticated, check session ownership
+    const userId = request.user?.userId;
+    if (userId) {
+      const dbSession = await browserSessionRepository.findById(sessionId);
+      if (dbSession && dbSession.user_id !== userId && request.user?.role !== "admin") {
+        throw Errors.accessDenied("session");
+      }
+    }
+
     if (!session) {
-      return reply.code(404).send({
-        error: `Session ${sessionId} not found`,
+      // Try to get from database (historical sessions)
+      const dbSession = await browserSessionRepository.findByIdWithDetails(sessionId);
+      if (!dbSession) {
+        return reply.code(404).send({
+          error: `Session ${sessionId} not found`,
+        });
+      }
+
+      // Return database session details
+      const webViewerUrl = `${getBaseUrl()}?sessionId=${sessionId}`;
+      return reply.send({
+        id: dbSession.id,
+        createdAt: dbSession.created_at.toISOString(),
+        status: dbSession.status,
+        duration: dbSession.ended_at
+          ? dbSession.ended_at.getTime() - dbSession.created_at.getTime()
+          : 0,
+        eventCount: 0,
+        timeout: 0,
+        creditsUsed: 0,
+        websocketUrl: "",
+        debugUrl: "",
+        debuggerUrl: "",
+        sessionViewerUrl: "",
+        webViewerUrl,
+        proxyTxBytes: 0,
+        proxyRxBytes: 0,
+        userId: dbSession.user_id,
+        projectId: dbSession.project_id,
+        name: dbSession.name,
+        targetUrl: dbSession.target_url,
+        userName: dbSession.user_username,
+        projectName: dbSession.project_name,
       });
     }
 
     const duration = new Date().getTime() - new Date(session.createdAt).getTime();
+    const webViewerUrl = `${getBaseUrl()}?sessionId=${sessionId}`;
+
+    // Get extended info from database
+    const dbSession = await browserSessionRepository.findByIdWithDetails(sessionId);
 
     // Return session details without non-serializable objects
     return reply.send({
       ...session,
       duration,
+      webViewerUrl,
       sessionBrowser: undefined,
       proxyServer: undefined,
       completion: undefined,
       complete: undefined,
+      userName: dbSession?.user_username,
+      projectName: dbSession?.project_name,
     });
   } catch (error) {
     server.log.error({ sessionId, error }, "Error getting session details");
@@ -132,21 +261,124 @@ export const handleGetSessionDetails = async (
 
 export const handleGetSessions = async (
   server: FastifyInstance,
-  request: FastifyRequest,
+  request: SessionListRequest,
   reply: FastifyReply,
 ) => {
   try {
-    const sessions = await server.sessionService.getAllSessions();
-    const sessionsWithDuration = sessions.map((session) => ({
+    const { limit = 20, offset = 0, status, projectId } = request.query || {};
+    const userId = request.user?.userId;
+    const isAdmin = request.user?.role === "admin";
+
+    // Get running sessions from memory
+    const runningSessions = await server.sessionService.getAllSessions();
+
+    // Filter running sessions based on user permissions
+    let filteredRunningSessions = runningSessions;
+    if (userId && !isAdmin) {
+      // Regular users only see their own sessions
+      filteredRunningSessions = runningSessions.filter((s) => s.userId === userId);
+    }
+
+    // Apply additional filters
+    if (status === "live") {
+      // Only return running sessions
+      filteredRunningSessions = filteredRunningSessions.filter((s) => s.status === "live");
+    }
+    if (projectId) {
+      filteredRunningSessions = filteredRunningSessions.filter((s) => s.projectId === projectId);
+    }
+
+    // Format running sessions
+    const formattedRunningSessions = filteredRunningSessions.map((session) => ({
       ...session,
       duration: new Date().getTime() - new Date(session.createdAt).getTime(),
-      sessionBrowser: undefined, // Remove non-serializable objects from response
+      sessionBrowser: undefined,
       proxyServer: undefined,
       completion: undefined,
       complete: undefined,
     }));
-    const pastSessions = server.sessionService.pastSessions;
-    return reply.send({ sessions: [...sessionsWithDuration, ...pastSessions] });
+
+    // Get historical sessions from database if user is authenticated
+    let dbSessions: any[] = [];
+    let dbTotal = 0;
+
+    if (userId) {
+      if (isAdmin && !projectId) {
+        // Admin sees all sessions
+        const result = await browserSessionRepository.findAll({
+          limit,
+          offset,
+          status: status === "live" ? undefined : status,
+        });
+        dbSessions = result.sessions;
+        dbTotal = result.total;
+      } else if (projectId) {
+        // Filter by project
+        const result = await browserSessionRepository.findByProject(projectId, {
+          limit,
+          offset,
+          status: status === "live" ? undefined : status,
+        });
+        dbSessions = result.sessions;
+        dbTotal = result.total;
+      } else {
+        // Regular user sees their own sessions
+        const result = await browserSessionRepository.findByUser(userId, {
+          limit,
+          offset,
+          status: status === "live" ? undefined : status,
+        });
+        dbSessions = result.sessions;
+        dbTotal = result.total;
+      }
+    }
+
+    // Format database sessions (historical)
+    const formattedDbSessions = dbSessions
+      .filter((dbSession) => {
+        // Exclude sessions that are still running (already in memory)
+        return !formattedRunningSessions.some((rs) => rs.id === dbSession.id);
+      })
+      .map((dbSession) => ({
+        id: dbSession.id,
+        createdAt: dbSession.created_at.toISOString(),
+        status: dbSession.status,
+        duration: dbSession.ended_at
+          ? dbSession.ended_at.getTime() - dbSession.created_at.getTime()
+          : 0,
+        eventCount: 0,
+        timeout: 0,
+        creditsUsed: 0,
+        websocketUrl: "",
+        debugUrl: "",
+        debuggerUrl: "",
+        sessionViewerUrl: "",
+        webViewerUrl: `${getBaseUrl()}?sessionId=${dbSession.id}`,
+        proxyTxBytes: 0,
+        proxyRxBytes: 0,
+        userId: dbSession.user_id,
+        projectId: dbSession.project_id,
+        name: dbSession.name,
+        targetUrl: dbSession.target_url,
+        userName: dbSession.user_username,
+        projectName: dbSession.project_name,
+      }));
+
+    // Combine and sort by createdAt (newest first)
+    const allSessions = [...formattedRunningSessions, ...formattedDbSessions].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
+
+    // Apply pagination to combined results
+    const paginatedSessions = allSessions.slice(offset, offset + limit);
+    const total = formattedRunningSessions.length + dbTotal;
+
+    return reply.send({
+      sessions: paginatedSessions,
+      total,
+      limit,
+      offset,
+    });
   } catch (error) {
     server.log.error({ error }, "Error getting sessions");
     return reply.code(500).send({ error: "Failed to get sessions" });
@@ -288,5 +520,120 @@ export const handleGetSessionLiveDetails = async (
       message: "Failed to get session state",
       error: getErrors(error),
     });
+  }
+};
+
+/**
+ * Get sessions for a specific project
+ * SESS-03: New endpoint for GET /v1/projects/{id}/sessions
+ */
+export const handleGetProjectSessions = async (
+  server: FastifyInstance,
+  request: FastifyRequest<{
+    Params: { projectId: string };
+    Querystring: { limit?: number; offset?: number; status?: string };
+  }>,
+  reply: FastifyReply,
+) => {
+  try {
+    const { projectId } = request.params;
+    const { limit = 20, offset = 0, status } = request.query;
+    const userId = request.user?.userId;
+    const isAdmin = request.user?.role === "admin";
+
+    // Validate project access
+    const project = await projectRepository.findById(projectId);
+    if (!project) {
+      throw Errors.projectNotFound(projectId);
+    }
+
+    // Check permission: owner or admin
+    if (userId && project.owner_id !== userId && !isAdmin) {
+      throw Errors.accessDenied("project");
+    }
+
+    // Get running sessions from memory that belong to this project
+    const runningSessions = await server.sessionService.getAllSessions();
+    let filteredRunningSessions = runningSessions.filter((s) => s.projectId === projectId);
+
+    // Apply status filter to running sessions
+    if (status === "live") {
+      filteredRunningSessions = filteredRunningSessions.filter((s) => s.status === "live");
+    }
+
+    // Format running sessions
+    const formattedRunningSessions = filteredRunningSessions.map((session) => ({
+      ...session,
+      duration: new Date().getTime() - new Date(session.createdAt).getTime(),
+      sessionBrowser: undefined,
+      proxyServer: undefined,
+      completion: undefined,
+      complete: undefined,
+    }));
+
+    // Get historical sessions from database
+    const { sessions: dbSessions, total: dbTotal } = await browserSessionRepository.findByProject(
+      projectId,
+      {
+        limit,
+        offset,
+        status: status === "live" ? undefined : status,
+      },
+    );
+
+    // Format database sessions (historical)
+    const formattedDbSessions = dbSessions
+      .filter((dbSession) => {
+        // Exclude sessions that are still running (already in memory)
+        return !formattedRunningSessions.some((rs) => rs.id === dbSession.id);
+      })
+      .map((dbSession) => ({
+        id: dbSession.id,
+        createdAt: dbSession.created_at.toISOString(),
+        status: dbSession.status,
+        duration: dbSession.ended_at
+          ? dbSession.ended_at.getTime() - dbSession.created_at.getTime()
+          : 0,
+        eventCount: 0,
+        timeout: 0,
+        creditsUsed: 0,
+        websocketUrl: "",
+        debugUrl: "",
+        debuggerUrl: "",
+        sessionViewerUrl: "",
+        webViewerUrl: `${getBaseUrl()}?sessionId=${dbSession.id}`,
+        proxyTxBytes: 0,
+        proxyRxBytes: 0,
+        userId: dbSession.user_id,
+        projectId: dbSession.project_id,
+        name: dbSession.name,
+        targetUrl: dbSession.target_url,
+        userName: dbSession.user_username,
+        projectName: dbSession.project_name,
+      }));
+
+    // Combine and sort by createdAt (newest first)
+    const allSessions = [...formattedRunningSessions, ...formattedDbSessions].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
+
+    // Apply pagination to combined results
+    const paginatedSessions = allSessions.slice(offset, offset + limit);
+    const total = formattedRunningSessions.length + dbTotal;
+
+    return reply.send({
+      sessions: paginatedSessions,
+      total,
+      limit,
+      offset,
+      projectId,
+      projectName: project.name,
+    });
+  } catch (error: any) {
+    server.log.error({ error }, "Error getting project sessions");
+    if (error.statusCode) {
+      return reply.code(error.statusCode).send({ error: error.message });
+    }
+    return reply.code(500).send({ error: "Failed to get project sessions" });
   }
 };

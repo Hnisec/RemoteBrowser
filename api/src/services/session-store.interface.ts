@@ -13,7 +13,10 @@ export type RuntimeSession = SessionDetails & {
   proxyServer: IProxyServer | undefined;
   sessionBrowser: SessionBrowser; // Independent browser for this session
   lastActivityAt: number;
-  userId?: string; // Optional user ID for future multi-tenant support
+  userId?: string; // Optional user ID for multi-tenant support
+  projectId?: string | null; // Optional project ID for project association
+  name?: string | null; // Optional session name
+  targetUrl?: string | null; // Optional target URL for the session
   userDataDir?: string; // Path to user data directory (for cleanup)
   persist?: boolean; // Whether to persist user data after session ends
   websocketConnections?: Set<WebSocket>; // Active WebSocket connections for this session

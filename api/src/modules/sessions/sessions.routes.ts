@@ -7,6 +7,7 @@ import {
   handleGetSessions,
   handleGetSessionStream,
   handleGetSessionLiveDetails,
+  handleGetProjectSessions,
 } from "./sessions.controller.js";
 import { handleScrape, handleScreenshot, handlePDF } from "../actions/actions.controller.js";
 import { $ref } from "../../plugins/schemas.js";
@@ -17,11 +18,13 @@ import {
   SessionsScrapeRequest,
   SessionsScreenshotRequest,
   SessionsPDFRequest,
+  SessionListRequest,
 } from "./sessions.schema.js";
 import { BrowserEventType, EmitEvent } from "../../types/enums.js";
 import { readFile } from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
+import { optionalAuth } from "../../plugins/auth.js";
 
 async function routes(server: FastifyInstance) {
   // Session Manager Dashboard Route
@@ -66,6 +69,7 @@ async function routes(server: FastifyInstance) {
   server.post(
     "/sessions",
     {
+      preHandler: [optionalAuth],
       schema: {
         operationId: "launch_browser_session",
         description: "Launch a browser session",
@@ -77,25 +81,26 @@ async function routes(server: FastifyInstance) {
         },
       },
     },
-    async (request: CreateSessionRequest, reply: FastifyReply) =>
-      handleLaunchBrowserSession(server, request, reply),
+    async (request, reply) =>
+      handleLaunchBrowserSession(server, request as CreateSessionRequest, reply),
   );
 
   server.get(
     "/sessions",
     {
+      preHandler: [optionalAuth],
       schema: {
         operationId: "get_sessions",
         description: "Get all sessions",
         tags: ["Sessions"],
         summary: "Get all sessions",
+        querystring: $ref("SessionListQuery"),
         response: {
           200: $ref("MultipleSessions"),
         },
       },
     },
-    async (request: FastifyRequest, reply: FastifyReply) =>
-      handleGetSessions(server, request, reply),
+    async (request, reply) => handleGetSessions(server, request as SessionListRequest, reply),
   );
 
   server.get(
@@ -117,6 +122,7 @@ async function routes(server: FastifyInstance) {
   server.get(
     "/sessions/:sessionId",
     {
+      preHandler: [optionalAuth],
       schema: {
         operationId: "get_session_details",
         description: "Get session details",
@@ -127,8 +133,12 @@ async function routes(server: FastifyInstance) {
         },
       },
     },
-    async (request: FastifyRequest<{ Params: { sessionId: string } }>, reply: FastifyReply) =>
-      handleGetSessionDetails(server, request, reply),
+    async (request, reply) =>
+      handleGetSessionDetails(
+        server,
+        request as FastifyRequest<{ Params: { sessionId: string } }>,
+        reply,
+      ),
   );
 
   server.get(
@@ -151,6 +161,7 @@ async function routes(server: FastifyInstance) {
   server.post(
     "/sessions/:sessionId/release",
     {
+      preHandler: [optionalAuth],
       schema: {
         operationId: "release_browser_session",
         description: "Release a browser session",
@@ -161,13 +172,18 @@ async function routes(server: FastifyInstance) {
         },
       },
     },
-    async (request: FastifyRequest<{ Params: { sessionId: string } }>, reply: FastifyReply) =>
-      handleExitBrowserSession(server, request, reply),
+    async (request, reply) =>
+      handleExitBrowserSession(
+        server,
+        request as FastifyRequest<{ Params: { sessionId: string } }>,
+        reply,
+      ),
   );
 
   server.post(
     "/sessions/release",
     {
+      preHandler: [optionalAuth],
       schema: {
         operationId: "release_browser_sessions",
         description: "Release browser sessions",
@@ -178,8 +194,12 @@ async function routes(server: FastifyInstance) {
         },
       },
     },
-    async (request: FastifyRequest<{ Params?: Record<string, never> }>, reply: FastifyReply) =>
-      handleExitBrowserSession(server, request, reply),
+    async (request, reply) =>
+      handleExitBrowserSession(
+        server,
+        request as FastifyRequest<{ Params?: Record<string, never> }>,
+        reply,
+      ),
   );
 
   server.get(

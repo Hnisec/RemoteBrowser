@@ -184,10 +184,24 @@ export class SessionService {
     userPreferences?: Record<string, any>;
     deviceConfig?: { device: "desktop" | "mobile" };
     headless?: boolean;
-    userId?: string; // Optional: for multi-tenant support in Phase 2
+    userId?: string; // Optional: for multi-tenant support
+    projectId?: string; // Optional: project association
+    name?: string; // Optional: session name
+    targetUrl?: string; // Optional: target URL for the session
   }): Promise<SessionDetails> {
-    const { sessionId, proxyUrl, isSelenium, userDataDir, persist, headless, dimensions, userId } =
-      options;
+    const {
+      sessionId,
+      proxyUrl,
+      isSelenium,
+      userDataDir,
+      persist,
+      headless,
+      dimensions,
+      userId,
+      projectId,
+      name,
+      targetUrl,
+    } = options;
 
     // Check concurrent session limit
     const currentCount = await this.sessionStore.size();
@@ -232,6 +246,9 @@ export class SessionService {
       sessionBrowser,
       lastActivityAt: Date.now(),
       userId,
+      projectId,
+      name,
+      targetUrl,
       userDataDir: undefined, // Will be set after creating directory
       persist: persist ?? false,
       websocketConnections: new Set(), // Initialize WebSocket connection set

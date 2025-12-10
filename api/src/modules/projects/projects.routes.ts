@@ -18,6 +18,8 @@ import {
   adminProjectListResponseSchema,
 } from "./projects.schema.js";
 import { requireAuth, requireAdmin } from "../../plugins/auth.js";
+import { handleGetProjectSessions } from "../sessions/sessions.controller.js";
+import { $ref } from "../../plugins/schemas.js";
 
 /**
  * Project routes for regular users
@@ -140,6 +142,45 @@ export async function projectRoutes(fastify: FastifyInstance): Promise<void> {
       },
     },
     deleteProjectHandler,
+  );
+
+  // GET /v1/projects/:id/sessions - Get sessions for a project
+  fastify.get(
+    "/:id/sessions",
+    {
+      preHandler: [requireAuth],
+      schema: {
+        tags: ["Projects"],
+        summary: "Get project sessions",
+        description: "Get all sessions for a specific project",
+        security: [{ bearerAuth: [] }],
+        params: {
+          type: "object",
+          properties: {
+            id: { type: "string", format: "uuid" },
+          },
+          required: ["id"],
+        },
+        querystring: {
+          type: "object",
+          properties: {
+            limit: { type: "number", default: 20 },
+            offset: { type: "number", default: 0 },
+            status: { type: "string", enum: ["live", "released", "timeout", "error"] },
+          },
+        },
+        response: {
+          200: $ref("MultipleSessions"),
+        },
+      },
+    },
+    async (request, reply) => {
+      // Rewrite params for handler compatibility
+      const modifiedRequest = Object.assign({}, request, {
+        params: { projectId: (request.params as { id: string }).id },
+      });
+      return handleGetProjectSessions(fastify, modifiedRequest as any, reply);
+    },
   );
 }
 

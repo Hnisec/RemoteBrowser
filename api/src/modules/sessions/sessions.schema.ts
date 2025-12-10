@@ -20,6 +20,9 @@ export const SessionCredentials = z
 
 const CreateSession = z.object({
   sessionId: z.string().uuid().optional().describe("Unique identifier for the session"),
+  projectId: z.string().uuid().optional().describe("Project ID to associate the session with"),
+  name: z.string().max(100).optional().describe("Optional name for the session"),
+  targetUrl: z.string().url().optional().describe("Target URL for the session"),
   proxyUrl: z.string().optional().describe("Proxy URL to use for the session"),
   userAgent: z.string().optional().describe("User agent string to use for the session"),
   sessionContext: SessionContextSchema.optional().describe(
@@ -105,6 +108,7 @@ const SessionDetails = z.object({
   debugUrl: z.string().describe("URL for a viewing the live browser instance for the session"),
   debuggerUrl: z.string().describe("URL for debugging the session"),
   sessionViewerUrl: z.string().describe("URL to view session details"),
+  webViewerUrl: z.string().optional().describe("URL to view the session in web browser"),
   userAgent: z.string().optional().describe("User agent string used in the session"),
   proxy: z.string().optional().describe("Proxy server used for the session"),
   proxyTxBytes: z
@@ -119,6 +123,13 @@ const SessionDetails = z.object({
     .describe("Amount of data received through the proxy"),
   solveCaptcha: z.boolean().optional().describe("Indicates if captcha solving is enabled"),
   isSelenium: z.boolean().optional().describe("Indicates if Selenium is used in the session"),
+  // User and project info
+  userId: z.string().uuid().optional().describe("User ID who owns this session"),
+  projectId: z.string().uuid().optional().nullable().describe("Project ID this session belongs to"),
+  name: z.string().optional().nullable().describe("Session name"),
+  targetUrl: z.string().optional().nullable().describe("Target URL for the session"),
+  userName: z.string().optional().describe("Username of the session owner"),
+  projectName: z.string().optional().nullable().describe("Name of the project"),
 });
 
 const ReleaseSession = SessionDetails.merge(
@@ -172,8 +183,19 @@ const SessionLiveDetailsResponse = z.object({
 
 const SessionStreamResponse = z.string().describe("HTML content for the session streamer view");
 
+// Session list query parameters
+const SessionListQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(100).optional().default(20),
+  offset: z.coerce.number().int().min(0).optional().default(0),
+  status: z.enum(["live", "released", "timeout", "error"]).optional(),
+  projectId: z.string().uuid().optional(),
+});
+
 const MultipleSessions = z.object({
   sessions: z.array(SessionDetails),
+  total: z.number().int().optional(),
+  limit: z.number().int().optional(),
+  offset: z.number().int().optional(),
 });
 
 export type SessionsScrapeRequestBody = Omit<ScrapeRequestBody, "url">;
@@ -194,6 +216,9 @@ export type MultipleSessions = z.infer<typeof MultipleSessions>;
 export type SessionStreamQuery = z.infer<typeof SessionStreamQuery>;
 export type SessionStreamRequest = FastifyRequest<{ Querystring: SessionStreamQuery }>;
 
+export type SessionListQuery = z.infer<typeof SessionListQuery>;
+export type SessionListRequest = FastifyRequest<{ Querystring: SessionListQuery }>;
+
 export const browserSchemas = {
   CreateSession,
   SessionDetails,
@@ -204,6 +229,7 @@ export const browserSchemas = {
   SessionStreamQuery,
   SessionStreamResponse,
   SessionLiveDetailsResponse,
+  SessionListQuery,
 };
 
 export default browserSchemas;
