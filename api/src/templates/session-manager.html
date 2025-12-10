@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Steel Browser - Session 管理器</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: #f5f5f5;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 28px;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .stats {
+            display: flex;
+            gap: 30px;
+        }
+
+        .stat {
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 32px;
+            font-weight: bold;
+            color: #4CAF50;
+        }
+
+        .stat-label {
+            font-size: 14px;
+            color: #666;
+            margin-top: 5px;
+        }
+
+        button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 500;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background: #45a049;
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .session-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            gap: 20px;
+        }
+
+        .session-card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .session-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+
+        .session-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 15px;
+            gap: 10px;
+        }
+
+        .session-id {
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            color: #666;
+            background: #f0f0f0;
+            padding: 4px 8px;
+            border-radius: 4px;
+            word-break: break-all;
+            max-width: 100%;
+        }
+
+        .session-status {
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .session-status.live {
+            background: #e8f5e9;
+            color: #2e7d32;
+        }
+
+        .session-info {
+            margin: 15px 0;
+            font-size: 14px;
+            color: #666;
+        }
+
+        .session-info div {
+            margin: 8px 0;
+        }
+
+        .session-info strong {
+            color: #333;
+            display: inline-block;
+            width: 80px;
+        }
+
+        .session-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .btn-view {
+            flex: 1;
+            background: #2196F3;
+            padding: 10px;
+            text-align: center;
+            text-decoration: none;
+            color: white;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 500;
+            transition: background 0.2s;
+        }
+
+        .btn-view:hover {
+            background: #1976D2;
+        }
+
+        .btn-release {
+            background: #f44336;
+            padding: 10px 16px;
+            font-size: 14px;
+        }
+
+        .btn-release:hover {
+            background: #d32f2f;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .empty-state-icon {
+            font-size: 64px;
+            margin-bottom: 20px;
+        }
+
+        .empty-state-text {
+            font-size: 18px;
+            color: #666;
+            margin-bottom: 20px;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            font-size: 18px;
+            color: #666;
+        }
+
+        .error {
+            background: #ffebee;
+            color: #c62828;
+            padding: 15px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div>
+                <h1>🌐 Steel Browser Session 管理器</h1>
+                <div class="stats" id="stats">
+                    <div class="stat">
+                        <div class="stat-value" id="active-count">-</div>
+                        <div class="stat-label">活跃会话</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-value" id="max-count">-</div>
+                        <div class="stat-label">最大容量</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-value" id="utilization">-</div>
+                        <div class="stat-label">使用率</div>
+                    </div>
+                </div>
+            </div>
+            <button onclick="createSession()" id="create-btn">+ 创建新Session</button>
+        </div>
+
+        <div id="error-message" class="error" style="display: none;"></div>
+
+        <div id="loading" class="loading">
+            加载中...
+        </div>
+
+        <div id="sessions" class="session-grid" style="display: none;">
+            <!-- Sessions will be inserted here -->
+        </div>
+
+        <div id="empty-state" class="empty-state" style="display: none;">
+            <div class="empty-state-icon">📭</div>
+            <div class="empty-state-text">暂无活跃的浏览器会话</div>
+            <button onclick="createSession()">创建第一个Session</button>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = window.location.origin;
+
+        // 格式化持续时间
+        function formatDuration(ms) {
+            const seconds = Math.floor(ms / 1000);
+            const minutes = Math.floor(seconds / 60);
+            const hours = Math.floor(minutes / 60);
+
+            if (hours > 0) {
+                return `${hours}小时 ${minutes % 60}分钟`;
+            } else if (minutes > 0) {
+                return `${minutes}分钟 ${seconds % 60}秒`;
+            } else {
+                return `${seconds}秒`;
+            }
+        }
+
+        // 加载统计数据
+        async function loadMetrics() {
+            try {
+                const response = await fetch(`${API_BASE}/v1/sessions/metrics`);
+                const metrics = await response.json();
+
+                document.getElementById('active-count').textContent = metrics.activeSessions;
+                document.getElementById('max-count').textContent = metrics.maxSessions;
+                document.getElementById('utilization').textContent = Math.round(metrics.utilizationPercent) + '%';
+            } catch (error) {
+                console.error('Failed to load metrics:', error);
+            }
+        }
+
+        // 加载所有sessions
+        async function loadSessions() {
+            try {
+                const response = await fetch(`${API_BASE}/v1/sessions`);
+                const data = await response.json();
+
+                const sessions = data.sessions.filter(s => s.status === 'live');
+
+                const loading = document.getElementById('loading');
+                const sessionsContainer = document.getElementById('sessions');
+                const emptyState = document.getElementById('empty-state');
+
+                loading.style.display = 'none';
+
+                if (sessions.length === 0) {
+                    emptyState.style.display = 'block';
+                    sessionsContainer.style.display = 'none';
+                } else {
+                    emptyState.style.display = 'none';
+                    sessionsContainer.style.display = 'grid';
+                    sessionsContainer.innerHTML = sessions.map(session => `
+                        <div class="session-card">
+                            <div class="session-header">
+                                <span class="session-id">${session.id}</span>
+                                <span class="session-status ${session.status}">${session.status}</span>
+                            </div>
+                            <div class="session-info">
+                                <div><strong>创建时间:</strong> ${new Date(session.createdAt).toLocaleString('zh-CN')}</div>
+                                <div><strong>运行时长:</strong> ${formatDuration(session.duration || 0)}</div>
+                                <div><strong>分辨率:</strong> ${session.dimensions?.width || 1920} × ${session.dimensions?.height || 1080}</div>
+                                ${session.proxy ? `<div><strong>代理:</strong> ${session.proxy}</div>` : ''}
+                            </div>
+                            <div class="session-actions">
+                                <a href="${session.sessionViewerUrl}" target="_blank" class="btn-view">
+                                    🖥️ 打开浏览器
+                                </a>
+                                <button class="btn-release" onclick="releaseSession('${session.id}')">
+                                    ❌
+                                </button>
+                            </div>
+                        </div>
+                    `).join('');
+                }
+
+                await loadMetrics();
+            } catch (error) {
+                console.error('Failed to load sessions:', error);
+                showError('加载会话列表失败: ' + error.message);
+            }
+        }
+
+        // 创建新session
+        async function createSession() {
+            const btn = document.getElementById('create-btn');
+            btn.disabled = true;
+            btn.textContent = '创建中...';
+
+            try {
+                const response = await fetch(`${API_BASE}/v1/sessions`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({})
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.message || '创建失败');
+                }
+
+                const session = await response.json();
+
+                // 刷新列表
+                await loadSessions();
+
+                // 打开新session
+                window.open(session.sessionViewerUrl, '_blank');
+            } catch (error) {
+                console.error('Failed to create session:', error);
+                showError('创建会话失败: ' + error.message);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '+ 创建新Session';
+            }
+        }
+
+        // 释放session
+        async function releaseSession(sessionId) {
+            if (!confirm('确定要释放这个会话吗？')) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/v1/sessions/${sessionId}/release`, {
+                    method: 'POST'
+                });
+
+                if (!response.ok) {
+                    throw new Error('释放失败');
+                }
+
+                // 刷新列表
+                await loadSessions();
+            } catch (error) {
+                console.error('Failed to release session:', error);
+                showError('释放会话失败: ' + error.message);
+            }
+        }
+
+        // 显示错误
+        function showError(message) {
+            const errorDiv = document.getElementById('error-message');
+            errorDiv.textContent = message;
+            errorDiv.style.display = 'block';
+            setTimeout(() => {
+                errorDiv.style.display = 'none';
+            }, 5000);
+        }
+
+        // 页面加载时获取sessions
+        loadSessions();
+
+        // 每10秒自动刷新
+        setInterval(loadSessions, 10000);
+    </script>
+</body>
+</html>

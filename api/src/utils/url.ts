@@ -15,7 +15,15 @@ function getProtocol(protocolType: "http" | "ws"): string {
  * @returns Formatted base URL with appropriate protocol and trailing slash
  */
 export function getBaseUrl(protocolType: "http" | "ws" = "http"): string {
-  const baseUrl = env.DOMAIN ?? `${env.HOST}:${env.PORT}`;
+  // If DOMAIN is set, use it directly
+  if (env.DOMAIN) {
+    const protocol = getProtocol(protocolType);
+    return `${protocol}://${env.DOMAIN}/`;
+  }
+
+  // Replace 0.0.0.0 with localhost for browser compatibility
+  const host = env.HOST === "0.0.0.0" ? "localhost" : env.HOST;
+  const baseUrl = `${host}:${env.PORT}`;
   const protocol = getProtocol(protocolType);
   return `${protocol}://${baseUrl}/`;
 }

@@ -11,13 +11,13 @@ export function SessionContainer() {
 
   const { useSession } = useSessionsContext();
   const { data: session, isLoading, isError } = useSession(id!);
-  const [showConsole, setShowConsole] = useState(true);
+  const [showConsole, setShowConsole] = useState(false);
   if (isLoading) return <div>Loading...</div>;
   if (isError || !session) return <div>Error</div>;
 
   return (
-    <div className="flex flex-col overflow-hidden items-center justify-center h-full w-full p-4">
-      <div className="flex flex-col overflow-hidden items-center justify-center h-full w-full rounded-md bg-[var(--gray-2)] p-4 pt-2 gap-3">
+    <div className="flex flex-col overflow-hidden items-center justify-center h-full w-full">
+      <div className="flex flex-col overflow-hidden items-center justify-center h-full w-full rounded-md bg-[var(--gray-2)] gap-3">
         <div className="flex items-center overflow-hidden justify-center h-full w-full gap-3">
           <div
             className={`flex flex-col items-center justify-center h-full flex-1 border border-[var(--gray-6)] relative rounded-md ${

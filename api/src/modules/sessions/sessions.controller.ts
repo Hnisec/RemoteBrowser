@@ -66,13 +66,22 @@ export const handleLaunchBrowserSession = async (
 
 export const handleExitBrowserSession = async (
   server: FastifyInstance,
-  request: FastifyRequest,
+  request: FastifyRequest<{ Params?: { sessionId?: string } }>,
   reply: FastifyReply,
 ) => {
   try {
-    const sessionDetails = await server.sessionService.endSession();
+    // Get sessionId from URL params (/sessions/:sessionId/release)
+    // or fallback to ending first available session (/sessions/release)
+    const sessionId = request.params?.sessionId;
 
-    reply.send({ success: true, ...sessionDetails });
+    const sessionDetails = await server.sessionService.endSession(sessionId);
+
+    reply.send({
+      success: true,
+      ...sessionDetails,
+      sessionBrowser: undefined,
+      proxyServer: undefined,
+    });
   } catch (e: any) {
     const error = getErrors(e);
     return reply.code(500).send({ success: false, message: error });
@@ -94,35 +103,31 @@ export const handleGetSessionDetails = async (
   reply: FastifyReply,
 ) => {
   const sessionId = request.params.sessionId;
-  if (sessionId !== server.sessionService.activeSession.id) {
-    return reply.send({
-      id: sessionId,
-      createdAt: new Date().toISOString(),
-      status: "released",
-      duration: 0,
-      eventCount: 0,
-      timeout: 0,
-      creditsUsed: 0,
-      websocketUrl: getBaseUrl("ws"),
-      debugUrl: getUrl("v1/sessions/debug"),
-      debuggerUrl: getUrl("v1/devtools/inspector.html"),
-      sessionViewerUrl: getBaseUrl(),
-      userAgent: "",
-      isSelenium: false,
-      proxy: "",
-      proxyTxBytes: 0,
-      proxyRxBytes: 0,
-      solveCaptcha: false,
-    } as SessionDetails);
-  }
 
-  const session = server.sessionService.activeSession;
-  const duration = new Date().getTime() - new Date(session.createdAt).getTime();
-  console.log("duration", duration);
-  return reply.send({
-    ...session,
-    duration,
-  });
+  try {
+    const session = await server.sessionService.getSession(sessionId);
+
+    if (!session) {
+      return reply.code(404).send({
+        error: `Session ${sessionId} not found`,
+      });
+    }
+
+    const duration = new Date().getTime() - new Date(session.createdAt).getTime();
+
+    // Return session details without non-serializable objects
+    return reply.send({
+      ...session,
+      duration,
+      sessionBrowser: undefined,
+      proxyServer: undefined,
+      completion: undefined,
+      complete: undefined,
+    });
+  } catch (error) {
+    server.log.error({ sessionId, error }, "Error getting session details");
+    return reply.code(500).send({ error: "Failed to get session details" });
+  }
 };
 
 export const handleGetSessions = async (
@@ -130,13 +135,22 @@ export const handleGetSessions = async (
   request: FastifyRequest,
   reply: FastifyReply,
 ) => {
-  const currentSession = {
-    ...server.sessionService.activeSession,
-    duration:
-      new Date().getTime() - new Date(server.sessionService.activeSession.createdAt).getTime(),
-  };
-  const pastSessions = server.sessionService.pastSessions;
-  return reply.send({ sessions: [currentSession, ...pastSessions] });
+  try {
+    const sessions = await server.sessionService.getAllSessions();
+    const sessionsWithDuration = sessions.map((session) => ({
+      ...session,
+      duration: new Date().getTime() - new Date(session.createdAt).getTime(),
+      sessionBrowser: undefined, // Remove non-serializable objects from response
+      proxyServer: undefined,
+      completion: undefined,
+      complete: undefined,
+    }));
+    const pastSessions = server.sessionService.pastSessions;
+    return reply.send({ sessions: [...sessionsWithDuration, ...pastSessions] });
+  } catch (error) {
+    server.log.error({ error }, "Error getting sessions");
+    return reply.code(500).send({ error: "Failed to get sessions" });
+  }
 };
 
 export const handleGetSessionStream = async (
@@ -144,16 +158,27 @@ export const handleGetSessionStream = async (
   request: SessionStreamRequest,
   reply: FastifyReply,
 ) => {
-  const { showControls, theme, interactive, pageId, pageIndex } = request.query;
+  const { showControls, theme, interactive, pageId, pageIndex, sessionId } = request.query;
 
   const singlePageMode = !!(pageId || pageIndex);
 
-  // Construct WebSocket URL with page parameters if present
+  // Construct WebSocket URL with sessionId and page parameters
   let wsUrl = getUrl("v1/sessions/cast", "ws");
+
+  // Add sessionId parameter (required for multi-session support)
+  if (sessionId) {
+    wsUrl += `?sessionId=${encodeURIComponent(sessionId)}`;
+  }
+
+  // Add page parameters if present
   if (pageId) {
-    wsUrl += `?pageId=${encodeURIComponent(pageId)}`;
+    wsUrl += sessionId
+      ? `&pageId=${encodeURIComponent(pageId)}`
+      : `?pageId=${encodeURIComponent(pageId)}`;
   } else if (pageIndex) {
-    wsUrl += `?pageIndex=${encodeURIComponent(pageIndex)}`;
+    wsUrl += sessionId
+      ? `&pageIndex=${encodeURIComponent(pageIndex)}`
+      : `?pageIndex=${encodeURIComponent(pageIndex)}`;
   }
 
   return reply.view("live-session-streamer.ejs", {
@@ -172,12 +197,34 @@ export const handleGetSessionLiveDetails = async (
   reply: FastifyReply,
 ) => {
   try {
-    const pages = await server.cdpService.getAllPages();
+    const sessionId = request.params.id;
+    const session = await server.sessionService.getSession(sessionId);
+
+    if (!session) {
+      return reply.code(404).send({
+        message: `Session ${sessionId} not found`,
+      });
+    }
+
+    if (!session.sessionBrowser || !session.sessionBrowser.isRunning()) {
+      return reply.code(400).send({
+        message: `Session ${sessionId} does not have an active browser instance`,
+      });
+    }
+
+    const browser = session.sessionBrowser.getBrowser();
+    if (!browser) {
+      return reply.code(400).send({
+        message: `Session ${sessionId} browser is not available`,
+      });
+    }
+
+    const pages = await browser.pages();
 
     const pagesInfo = await Promise.all(
       pages.map(async (page) => {
         try {
-          const pageId = page.target()._targetId;
+          const pageId = (page.target() as any)._targetId;
 
           const title = await page.title();
 
@@ -213,13 +260,15 @@ export const handleGetSessionLiveDetails = async (
 
     const validPagesInfo = pagesInfo.filter((page) => page !== null);
 
-    const browserVersion = await server.cdpService.getBrowserState();
+    // In Phase 1, we use SessionBrowser instead of CDPService
+    // Browser version info is simplified - can be extended if needed
+    const browserVersion = await browser.version();
 
     const browserState = {
-      status: server.sessionService.activeSession.status,
-      userAgent: server.sessionService.activeSession.userAgent,
+      status: session.status,
+      userAgent: session.userAgent,
       browserVersion,
-      initialDimensions: server.sessionService.activeSession.dimensions || {
+      initialDimensions: session.dimensions || {
         width: 1920,
         height: 1080,
       },
@@ -229,9 +278,9 @@ export const handleGetSessionLiveDetails = async (
     return reply.send({
       pages: validPagesInfo,
       browserState,
-      websocketUrl: server.sessionService.activeSession.websocketUrl,
-      sessionViewerUrl: server.sessionService.activeSession.sessionViewerUrl,
-      sessionViewerFullscreenUrl: `${server.sessionService.activeSession.sessionViewerUrl}?showControls=false`,
+      websocketUrl: session.websocketUrl,
+      sessionViewerUrl: session.sessionViewerUrl,
+      sessionViewerFullscreenUrl: `${session.sessionViewerUrl}?showControls=false`,
     });
   } catch (error) {
     console.error("Error getting session state:", error);

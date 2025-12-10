@@ -87,6 +87,33 @@ const steelBrowserPlugin: FastifyPluginAsync<SteelBrowserConfig> = async (fastif
   if (enableLogsRoutes) {
     await fastify.register(logsRoutes, { prefix: "/v1/logs" });
   }
+
+  // Root path route for session viewer (handles /?sessionId=xxx)
+  fastify.get("/", async (request: any, reply: any) => {
+    // Extract sessionId from query params
+    const sessionId = request.query?.sessionId;
+
+    if (!sessionId) {
+      // No sessionId - redirect to session manager
+      return reply.redirect("/v1/sessions/manager");
+    }
+
+    // Build WebSocket URL using the same host and port as the HTTP request
+    const protocol =
+      request.headers["x-forwarded-proto"] || (request.socket.encrypted ? "wss" : "ws");
+    const host = request.headers["x-forwarded-host"] || request.headers.host || "localhost:3000";
+    const wsUrl = `${protocol}://${host}/v1/sessions/cast?sessionId=${sessionId}`;
+
+    // Render session viewer
+    return reply.view("live-session-streamer.ejs", {
+      wsUrl,
+      showControls: request.query?.showControls !== "false",
+      theme: request.query?.theme || "dark",
+      interactive: request.query?.interactive !== "false",
+      dimensions: { width: 1920, height: 1080 },
+      singlePageMode: false,
+    });
+  });
 };
 
 export default fp<SteelBrowserConfig>(steelBrowserPlugin, {

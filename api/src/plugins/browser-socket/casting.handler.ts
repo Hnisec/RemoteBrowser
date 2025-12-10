@@ -23,22 +23,31 @@ export async function handleCastSession(
   sessionService: SessionService,
   params: Record<string, string> | undefined,
 ): Promise<void> {
-  const id = request.url?.split("/sessions/")[1].split("/cast")[0];
-
-  if (!id) {
-    console.error("Cast Session ID not found");
-    socket.destroy();
-    return;
-  }
-
-  const session = await sessionService.activeSession;
-  if (!session) {
-    console.error(`Cast Session ${id} not found`);
-    socket.destroy();
-    return;
-  }
-
+  // Parse query parameters to get sessionId
   const queryParams = new URLSearchParams(request.url?.split("?")[1] || "");
+  const sessionId = queryParams.get("sessionId");
+
+  if (!sessionId) {
+    console.error("Cast Session ID not found in query params");
+    socket.destroy();
+    return;
+  }
+
+  // Get session by ID
+  const session = await sessionService.getSession(sessionId);
+  if (!session) {
+    console.error(`Cast Session ${sessionId} not found`);
+    socket.destroy();
+    return;
+  }
+
+  // Check if session has a browser
+  if (!session.sessionBrowser || !session.sessionBrowser.isRunning()) {
+    console.error(`Session ${sessionId} does not have a running browser`);
+    socket.destroy();
+    return;
+  }
+
   const requestedPageId = params?.pageId || queryParams.get("pageId") || null;
   const requestedPageIndex = params?.pageIndex || queryParams.get("pageIndex") || null;
 
@@ -74,15 +83,17 @@ export async function handleCastSession(
       if (targetClient) {
         try {
           targetClient.send("Page.stopScreencast").catch((err) => {
-            // Ignore errors about closed targets
-            if (!err.message?.includes("Target closed")) {
+            // Ignore errors about closed targets or invalid sessions
+            const errMsg = err.message?.toLowerCase() || "";
+            if (!errMsg.includes("target closed") && !errMsg.includes("session with given id")) {
               console.error("Error stopping screencast:", err);
             }
           });
 
           targetClient.detach().catch((err) => {
-            // Ignore errors about closed targets
-            if (!err.message?.includes("Target closed")) {
+            // Ignore errors about closed targets or invalid sessions
+            const errMsg = err.message?.toLowerCase() || "";
+            if (!errMsg.includes("target closed") && !errMsg.includes("session with given id")) {
               console.error("Error detaching client:", err);
             }
           });
@@ -93,17 +104,9 @@ export async function handleCastSession(
         }
       }
 
-      // Disconnect browser
-      if (browser) {
-        try {
-          browser.disconnect().catch((err) => {
-            console.error("Error disconnecting browser:", err);
-          });
-          browser = null;
-        } catch (err) {
-          console.error("Error during browser disconnect:", err);
-        }
-      }
+      // Note: We don't disconnect the browser because it's owned by the session
+      // The session will manage browser lifecycle
+      browser = null;
 
       // Force garbage collection if available (Node.js with --expose-gc flag)
       if (global.gc) {
@@ -173,12 +176,11 @@ export async function handleCastSession(
     };
 
     try {
-      browser = await puppeteer.connect({
-        browserWSEndpoint: `ws://${env.HOST}:${env.PORT}`,
-      });
+      // Get browser from session
+      browser = session.sessionBrowser.getBrowser();
 
       if (!browser) {
-        console.error("Failed to connect to browser");
+        console.error("Failed to get browser from session");
         socket.destroy();
         return;
       }
@@ -379,6 +381,8 @@ export async function handleCastSession(
         });
 
         // Setup device metrics and start screencast
+        // console.log(`[Cast] Setting up screencast for session ${sessionId}, page ${targetPageId}`);
+
         await targetClient.send("Page.setDeviceMetricsOverride", {
           screenHeight: height,
           screenWidth: width,
@@ -389,18 +393,22 @@ export async function handleCastSession(
           deviceScaleFactor: 1,
         });
 
+        // console.log(`[Cast] Starting screencast for session ${sessionId}`);
         await targetClient.send("Page.startScreencast", {
           format: "jpeg",
           quality: 75,
           maxWidth: width,
           maxHeight: height,
         });
+        // console.log(`[Cast] Screencast started successfully for session ${sessionId}`);
 
         // Handle screencast frames
-        targetClient.on("Page.screencastFrame", async ({ data, sessionId }) => {
+        targetClient.on("Page.screencastFrame", async ({ data, sessionId: frameSessionId }) => {
           try {
+            // console.log(`[Cast] Received screencast frame for session ${sessionId}`);
+
             // Acknowledge the frame right away to free up memory
-            await targetClient?.send("Page.screencastFrameAck", { sessionId });
+            await targetClient?.send("Page.screencastFrameAck", { sessionId: frameSessionId });
 
             if (ws.readyState === WebSocket.OPEN) {
               // Get page metadata

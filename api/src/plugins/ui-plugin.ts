@@ -26,17 +26,7 @@ const uiPlugin: FastifyPluginAsync<UIPluginOptions> = async (fastify, opts) => {
     decorateReply: true,
   });
 
-  fastify.get("/", async (request: FastifyRequest, reply: FastifyReply) => {
-    const userAgent = request.headers["user-agent"];
-
-    // If it's a browser, redirect to UI
-    if (userAgent && userAgent.includes("Mozilla")) {
-      return reply.redirect(uiPrefix);
-    }
-
-    return { message: "Steel Browser API", ui: uiPrefix };
-  });
-
+  // Handle SPA routing - serve index.html for all UI routes
   fastify.setNotFoundHandler((request: FastifyRequest, reply: FastifyReply) => {
     const url = request.url;
     if (url.startsWith(uiPrefix)) {

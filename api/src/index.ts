@@ -21,13 +21,11 @@ const setupServer = async () => {
   await server.register(fastifySensible);
   await server.register(fastifyCors, { origin: true });
 
-  // Register UI plugin only in production (when we have built UI files)
-  if (process.env.NODE_ENV === "production") {
-    await server.register(uiPlugin, {
-      uiDistPath: path.join(process.cwd(), "ui/dist"),
-      uiPrefix: "/ui",
-    });
-  }
+  // Register UI plugin - always enable
+  await server.register(uiPlugin, {
+    uiDistPath: path.join(process.cwd(), "../ui/dist"),
+    uiPrefix: "/ui",
+  });
 
   await server.register(steelBrowserPlugin, {
     fileStorage: {

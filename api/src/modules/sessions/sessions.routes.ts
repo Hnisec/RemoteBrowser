@@ -19,23 +19,48 @@ import {
   SessionsPDFRequest,
 } from "./sessions.schema.js";
 import { BrowserEventType, EmitEvent } from "../../types/enums.js";
+import { readFile } from "fs/promises";
+import path from "path";
+import { fileURLToPath } from "url";
 
 async function routes(server: FastifyInstance) {
+  // Session Manager Dashboard Route
+  server.get(
+    "/sessions/manager",
+    {
+      schema: {
+        operationId: "get_session_manager",
+        description: "Get session manager dashboard",
+        tags: ["Sessions"],
+        summary: "Session Manager Dashboard",
+      },
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const __filename = fileURLToPath(import.meta.url);
+      const __dirname = path.dirname(__filename);
+      const htmlPath = path.join(__dirname, "..", "..", "templates", "session-manager.html");
+      const html = await readFile(htmlPath, "utf-8");
+      return reply.type("text/html").send(html);
+    },
+  );
   server.get(
     "/health",
     {
       schema: {
         operationId: "health",
-        description: "Check if the server and browser are running",
+        description: "Check if the server is running",
         tags: ["Health"],
-        summary: "Check if the server and browser are running",
+        summary: "Check if the server is running",
       },
     },
     async (request: FastifyRequest, reply: FastifyReply) => {
-      if (!server.cdpService.isRunning()) {
-        return reply.status(503).send({ status: "service_unavailable" });
-      }
-      return reply.send({ status: "ok" });
+      // Phase 1: Multi-session mode - server is healthy if it's responding
+      // Individual sessions have their own browser instances
+      return reply.send({
+        status: "ok",
+        mode: "multi-session",
+        activeSessions: await server.sessionService.getSessionCount(),
+      });
     },
   );
   server.post(
@@ -71,6 +96,22 @@ async function routes(server: FastifyInstance) {
     },
     async (request: FastifyRequest, reply: FastifyReply) =>
       handleGetSessions(server, request, reply),
+  );
+
+  server.get(
+    "/sessions/metrics",
+    {
+      schema: {
+        operationId: "get_sessions_metrics",
+        description: "Get session metrics for monitoring",
+        tags: ["Sessions"],
+        summary: "Get session metrics",
+      },
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const metrics = await server.sessionService.getMetrics();
+      return reply.send(metrics);
+    },
   );
 
   server.get(
@@ -120,7 +161,7 @@ async function routes(server: FastifyInstance) {
         },
       },
     },
-    async (request: FastifyRequest, reply: FastifyReply) =>
+    async (request: FastifyRequest<{ Params: { sessionId: string } }>, reply: FastifyReply) =>
       handleExitBrowserSession(server, request, reply),
   );
 
@@ -137,7 +178,7 @@ async function routes(server: FastifyInstance) {
         },
       },
     },
-    async (request: FastifyRequest, reply: FastifyReply) =>
+    async (request: FastifyRequest<{ Params?: Record<string, never> }>, reply: FastifyReply) =>
       handleExitBrowserSession(server, request, reply),
   );
 

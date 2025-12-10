@@ -76,6 +76,21 @@ const envSchema = z.object({
     .transform((val) => val === "true" || val === "1")
     .default("false"),
   LOG_STORAGE_PATH: z.string().optional(),
+  // Phase 1: Multi-session support
+  MAX_CONCURRENT_SESSIONS: z
+    .string()
+    .optional()
+    .transform((val) => (val ? parseInt(val, 10) : 10))
+    .default("10"),
+  SESSION_IDLE_TIMEOUT_MS: z
+    .string()
+    .optional()
+    .transform((val) => (val ? parseInt(val, 10) : 30 * 60 * 1000))
+    .default("1800000"), // 30 minutes
+  // Phase 2: Session store type (memory | redis)
+  SESSION_STORE_TYPE: z.enum(["memory", "redis"]).default("memory"),
+  REDIS_URL: z.string().optional(),
+  NODE_ID: z.string().optional(), // For Phase 2: identify this instance
 });
 
 export const env = envSchema.parse(process.env);

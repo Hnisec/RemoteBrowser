@@ -130,6 +130,7 @@ const RecordedEvents = z.object({
 });
 
 const SessionStreamQuery = z.object({
+  sessionId: z.string().optional().describe("Session ID to connect to"),
   showControls: z
     .boolean()
     .optional()

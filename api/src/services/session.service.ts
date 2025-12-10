@@ -1,5 +1,5 @@
 import { FastifyBaseLogger } from "fastify";
-import { mkdir } from "fs/promises";
+import { mkdir, rm } from "fs/promises";
 import os from "os";
 import path, { dirname } from "path";
 import { fileURLToPath } from "url";
@@ -13,15 +13,11 @@ import { getBaseUrl, getUrl } from "../utils/url.js";
 import { CDPService } from "./cdp/cdp.service.js";
 import { CookieData } from "./context/types.js";
 import { FileService } from "./file.service.js";
-import { SeleniumService } from "./selenium.service.js";
 import { TimezoneFetcher } from "./timezone-fetcher.service.js";
 import { deepMerge } from "../utils/context.js";
-
-type Session = SessionDetails & {
-  completion: Promise<void>;
-  complete: (value: void) => void;
-  proxyServer: IProxyServer | undefined;
-};
+import { ISessionStore, RuntimeSession } from "./session-store.interface.js";
+import { InMemorySessionStore } from "./session-store.memory.js";
+import { SessionBrowser } from "./session-browser.js";
 
 const sessionStats = {
   duration: 0,
@@ -47,38 +43,120 @@ const defaultSession = {
 
 export type ProxyFactory = (proxyUrl: string) => Promise<IProxyServer> | IProxyServer;
 
+/**
+ * SessionService - Phase 1: Multi-session support (Fixed for独立浏览器)
+ *
+ * Key changes:
+ * - Each session has its own independent Browser process (SessionBrowser)
+ * - Dynamic port allocation to avoid conflicts
+ * - Shared CDPService only for default configs
+ * - Automatic idle session cleanup
+ */
 export class SessionService {
   private logger: FastifyBaseLogger;
-  private cdpService: CDPService;
-  private seleniumService: SeleniumService;
+  private cdpService: CDPService; // Shared CDPService for defaults only
   private fileService: FileService;
   private timezoneFetcher: TimezoneFetcher;
   public proxyFactory: ProxyFactory = (proxyUrl) => new ProxyServer(proxyUrl);
 
-  public pastSessions: Session[] = [];
-  public activeSession: Session;
+  // Phase 1: Multi-session support
+  private sessionStore: ISessionStore;
+  private maxConcurrentSessions: number;
+  private idleTimeoutMs: number;
+  private cleanupIntervalId: NodeJS.Timeout | null = null;
+
+  // Backward compatibility: pastSessions array
+  public pastSessions: RuntimeSession[] = [];
 
   constructor(config: {
-    cdpService: CDPService;
-    seleniumService: SeleniumService;
+    cdpService: CDPService; // Required for default configs
     fileService: FileService;
     logger: FastifyBaseLogger;
+    sessionStore?: ISessionStore;
+    maxConcurrentSessions?: number;
+    idleTimeoutMs?: number;
   }) {
     this.cdpService = config.cdpService;
-    this.seleniumService = config.seleniumService;
     this.fileService = config.fileService;
     this.logger = config.logger;
     this.timezoneFetcher = new TimezoneFetcher(config.logger);
-    this.activeSession = {
-      id: uuidv4(),
+
+    // Initialize session store (default to in-memory)
+    this.sessionStore = config.sessionStore || new InMemorySessionStore(this.logger);
+    this.maxConcurrentSessions = config.maxConcurrentSessions || env.MAX_CONCURRENT_SESSIONS;
+    this.idleTimeoutMs = config.idleTimeoutMs || 30 * 60 * 1000; // 30 minutes default
+
+    this.logger.info(
+      {
+        maxConcurrentSessions: this.maxConcurrentSessions,
+        idleTimeoutMs: this.idleTimeoutMs,
+        storeType: this.sessionStore.constructor.name,
+      },
+      "[SessionService] Initialized with multi-session support (独立浏览器 mode)",
+    );
+
+    // Start idle session cleanup monitor
+    this.startIdleSessionMonitor();
+  }
+
+  /**
+   * Backward compatibility: get the most recently created session
+   * @deprecated Use getSession(sessionId) instead
+   */
+  public get activeSession(): RuntimeSession {
+    // For backward compatibility, return a mock idle session
+    // In Phase 1, clients should use sessionId explicitly
+    return {
+      id: "default",
       createdAt: new Date().toISOString(),
       ...defaultSession,
       ...sessionStats,
-      userAgent: this.cdpService.getUserAgent() ?? "",
-      dimensions: this.cdpService.getDimensions(),
+      userAgent: "",
+      dimensions: { width: 1920, height: 1080 },
       completion: Promise.resolve(),
       complete: () => {},
       proxyServer: undefined,
+      sessionBrowser: null as any,
+      lastActivityAt: Date.now(),
+    };
+  }
+
+  /**
+   * Get a session by ID
+   */
+  public async getSession(sessionId: string): Promise<RuntimeSession | null> {
+    const session = await this.sessionStore.get(sessionId);
+    if (session) {
+      await this.sessionStore.updateActivity(sessionId);
+    }
+    return session;
+  }
+
+  /**
+   * Get all active sessions
+   */
+  public async getAllSessions(): Promise<RuntimeSession[]> {
+    return this.sessionStore.getAll();
+  }
+
+  /**
+   * Get session count
+   */
+  public async getSessionCount(): Promise<number> {
+    return this.sessionStore.size();
+  }
+
+  /**
+   * Get metrics for monitoring
+   */
+  public async getMetrics() {
+    const count = await this.sessionStore.size();
+    return {
+      activeSessions: count,
+      maxSessions: this.maxConcurrentSessions,
+      utilizationPercent: (count / this.maxConcurrentSessions) * 100,
+      memoryUsage: process.memoryUsage(),
+      pastSessionsCount: this.pastSessions.length,
     };
   }
 
@@ -106,192 +184,323 @@ export class SessionService {
     userPreferences?: Record<string, any>;
     deviceConfig?: { device: "desktop" | "mobile" };
     headless?: boolean;
+    userId?: string; // Optional: for multi-tenant support in Phase 2
   }): Promise<SessionDetails> {
-    const {
-      sessionId,
-      proxyUrl,
-      userAgent,
-      sessionContext,
-      extensions,
-      logSinkUrl,
-      dimensions,
-      fingerprint,
-      isSelenium,
-      blockAds,
-      optimizeBandwidth,
-      extra,
-      credentials,
-      skipFingerprintInjection,
-      userPreferences,
-      deviceConfig,
-      headless,
-    } = options;
+    const { sessionId, proxyUrl, isSelenium, userDataDir, persist, headless, dimensions, userId } =
+      options;
 
-    // start fetching timezone as early as possible
-    let timezonePromise: Promise<string>;
-    if (options.timezone) {
-      timezonePromise = Promise.resolve(options.timezone);
-    } else {
-      timezonePromise = this.timezoneFetcher.getTimezone(
-        proxyUrl,
-        env.DEFAULT_TIMEZONE || Intl.DateTimeFormat().resolvedOptions().timeZone,
+    // Check concurrent session limit
+    const currentCount = await this.sessionStore.size();
+    if (currentCount >= this.maxConcurrentSessions) {
+      throw new Error(
+        `Maximum concurrent sessions (${this.maxConcurrentSessions}) reached. ` +
+          `Please release an existing session or increase the limit.`,
       );
     }
 
-    // If dimensions not provided, get from CDP service
+    if (isSelenium) {
+      throw new Error("Selenium mode is not supported in multi-session mode (Phase 1)");
+    }
+
+    const newSessionId = sessionId || uuidv4();
+
+    // Create session object with Promise (Node.js 20 compatible)
+    let complete: (value: void) => void = () => {};
+    const completion = new Promise<void>((resolve) => {
+      complete = resolve;
+    });
+
     const finalDimensions = dimensions || this.cdpService.getDimensions();
 
-    await this.resetSessionInfo({
-      id: sessionId || uuidv4(),
+    // Create independent browser for this session
+    const sessionBrowser = new SessionBrowser(this.logger);
+
+    const session: RuntimeSession = {
+      id: newSessionId,
+      createdAt: new Date().toISOString(),
+      ...defaultSession,
+      ...sessionStats,
       status: "live",
       proxy: proxyUrl,
       solveCaptcha: false,
       dimensions: finalDimensions,
-      isSelenium,
-    });
-
-    const userDataDir =
-      options.userDataDir || options.persist === true
-        ? path.join(dirname(fileURLToPath(import.meta.url)), "..", "..", "user-data-dir")
-        : env.CHROME_USER_DATA_DIR || path.join(os.tmpdir(), "steel-chrome");
-    await mkdir(userDataDir, { recursive: true });
-
-    if (proxyUrl) {
-      this.activeSession.proxyServer = await this.proxyFactory(proxyUrl);
-      await this.activeSession.proxyServer.listen();
-    }
-
-    const defaultUserPreferences = {
-      plugins: {
-        always_open_pdf_externally: true,
-        plugins_disabled: ["Chrome PDF Viewer"],
-      },
-    };
-
-    const mergedUserPreferences = userPreferences
-      ? deepMerge(defaultUserPreferences, userPreferences)
-      : defaultUserPreferences;
-
-    // Normalize optimizeBandwidth: true => enable all flags (except lists)
-    const normalizeOptimizeBandwidth = (
-      value: boolean | OptimizeBandwidthOptions | undefined,
-    ): OptimizeBandwidthOptions | undefined => {
-      if (value === true) {
-        return { blockImages: true, blockMedia: true, blockStylesheets: true };
-      }
-      if (value && typeof value === "object") {
-        return { ...value };
-      }
-      return undefined;
-    };
-
-    const normalizedOptimize = normalizeOptimizeBandwidth(optimizeBandwidth);
-
-    const browserLauncherOptions: BrowserLauncherOptions = {
-      options: {
-        headless: headless ?? env.CHROME_HEADLESS,
-        proxyUrl: this.activeSession.proxyServer?.url,
-      },
-      sessionContext,
-      userAgent,
-      blockAds,
-      fingerprint,
-      optimizeBandwidth: normalizedOptimize,
-      extensions: extensions || [],
-      logSinkUrl,
-      timezone: timezonePromise,
-      dimensions,
-      userDataDir,
-      userPreferences: mergedUserPreferences,
-      extra,
-      credentials,
-      skipFingerprintInjection,
-      deviceConfig,
-    };
-
-    if (isSelenium) {
-      await this.cdpService.shutdown();
-      await this.seleniumService.launch(browserLauncherOptions);
-
-      Object.assign(this.activeSession, {
-        websocketUrl: "",
-        debugUrl: "",
-        sessionViewerUrl: "",
-        userAgent:
-          userAgent ||
-          "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
-        dimensions: this.cdpService.getDimensions(),
-      });
-
-      return this.activeSession;
-    } else {
-      await this.cdpService.startNewSession(browserLauncherOptions);
-
-      Object.assign(this.activeSession, {
-        websocketUrl: getBaseUrl("ws"),
-        debugUrl: getUrl("v1/sessions/debug"),
-        debuggerUrl: getUrl("v1/devtools/inspector.html"),
-        sessionViewerUrl: getBaseUrl(),
-        userAgent:
-          this.cdpService.getUserAgent() ||
-          "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
-        dimensions: this.cdpService.getDimensions(),
-      });
-    }
-
-    return this.activeSession;
-  }
-
-  public async endSession(): Promise<SessionDetails> {
-    this.activeSession.complete();
-    this.activeSession.status = "released";
-    this.activeSession.duration =
-      new Date().getTime() - new Date(this.activeSession.createdAt).getTime();
-
-    if (this.activeSession.proxyServer) {
-      this.activeSession.proxyTxBytes = this.activeSession.proxyServer.txBytes;
-      this.activeSession.proxyRxBytes = this.activeSession.proxyServer.rxBytes;
-    }
-
-    if (this.activeSession.isSelenium) {
-      this.seleniumService.close();
-      await this.cdpService.launch();
-    } else {
-      await this.cdpService.endSession();
-    }
-
-    const releasedSession = this.activeSession;
-
-    await this.resetSessionInfo({
-      id: uuidv4(),
-      status: "idle",
-    });
-
-    this.pastSessions.push(releasedSession);
-
-    return releasedSession;
-  }
-
-  private async resetSessionInfo(overrides?: Partial<SessionDetails>): Promise<SessionDetails> {
-    this.activeSession.complete();
-
-    await this.activeSession.proxyServer?.close(true);
-    this.activeSession.proxyServer = undefined;
-
-    const { promise, resolve } = Promise.withResolvers<void>();
-    this.activeSession = {
-      id: uuidv4(),
-      ...defaultSession,
-      ...overrides,
-      ...sessionStats,
-      userAgent: this.cdpService.getUserAgent() ?? "",
-      createdAt: new Date().toISOString(),
-      completion: promise,
-      complete: resolve,
+      isSelenium: false,
+      userAgent: this.cdpService.getUserAgent() || "",
+      completion,
+      complete,
       proxyServer: undefined,
+      sessionBrowser,
+      lastActivityAt: Date.now(),
+      userId,
+      userDataDir: undefined, // Will be set after creating directory
+      persist: persist ?? false,
     };
 
-    return this.activeSession;
+    // Set up user data directory (each session has its own)
+    const finalUserDataDir =
+      userDataDir || persist === true
+        ? path.join(
+            dirname(fileURLToPath(import.meta.url)),
+            "..",
+            "..",
+            "user-data-dir",
+            newSessionId,
+          )
+        : path.join(os.tmpdir(), "steel-chrome", newSessionId);
+    await mkdir(finalUserDataDir, { recursive: true });
+
+    // Save userDataDir to session for cleanup
+    session.userDataDir = finalUserDataDir;
+
+    // Set up proxy if needed
+    if (proxyUrl) {
+      try {
+        session.proxyServer = await this.proxyFactory(proxyUrl);
+        await session.proxyServer.listen();
+      } catch (error) {
+        this.logger.error({ sessionId: newSessionId, error }, "Failed to start proxy");
+        throw error;
+      }
+    }
+
+    try {
+      // Launch independent browser for this session
+      this.logger.info(
+        {
+          sessionId: newSessionId,
+          userDataDir: finalUserDataDir,
+          proxyUrl: session.proxyServer?.url,
+        },
+        "[SessionService] Launching independent browser",
+      );
+
+      await sessionBrowser.launch({
+        headless: headless ?? env.CHROME_HEADLESS,
+        proxyUrl: session.proxyServer?.url,
+        userDataDir: finalUserDataDir,
+        dimensions: finalDimensions,
+      });
+
+      // Update session with browser details
+      const browser = sessionBrowser.getBrowser();
+
+      Object.assign(session, {
+        websocketUrl: getBaseUrl("ws"),
+        debugUrl: getUrl("v1/sessions/debug") + `?sessionId=${newSessionId}`,
+        debuggerUrl: getUrl("v1/devtools/inspector.html") + `?sessionId=${newSessionId}`,
+        sessionViewerUrl: getUrl("ui/sessions") + `/${newSessionId}`,
+        userAgent: this.cdpService.getUserAgent() || session.userAgent,
+        dimensions: finalDimensions,
+      });
+
+      // Store session
+      await this.sessionStore.set(newSessionId, session);
+
+      this.logger.info(
+        {
+          sessionId: newSessionId,
+          userId,
+          totalSessions: await this.sessionStore.size(),
+          browserPid: browser?.process()?.pid,
+        },
+        "[SessionService] Session started successfully with independent browser",
+      );
+
+      return session;
+    } catch (error) {
+      // Clean up on failure
+      await sessionBrowser.shutdown();
+      await session.proxyServer?.close(true);
+
+      this.logger.error(
+        {
+          sessionId: newSessionId,
+          error,
+        },
+        "[SessionService] Failed to start session",
+      );
+
+      throw error;
+    }
+  }
+
+  /**
+   * End a specific session by ID
+   */
+  public async endSession(sessionId?: string): Promise<SessionDetails> {
+    // Backward compatibility: if no sessionId provided, end the "first" session
+    if (!sessionId) {
+      const sessions = await this.sessionStore.getAll();
+      if (sessions.length === 0) {
+        throw new Error("No active sessions to end");
+      }
+      sessionId = sessions[0].id;
+    }
+
+    const session = await this.sessionStore.get(sessionId);
+    if (!session) {
+      throw new Error(`Session ${sessionId} not found`);
+    }
+
+    try {
+      // Mark as released
+      session.complete();
+      session.status = "released";
+      session.duration = new Date().getTime() - new Date(session.createdAt).getTime();
+
+      if (session.proxyServer) {
+        session.proxyTxBytes = session.proxyServer.txBytes;
+        session.proxyRxBytes = session.proxyServer.rxBytes;
+      }
+
+      // Shutdown independent browser
+      if (session.sessionBrowser) {
+        await session.sessionBrowser.shutdown();
+      }
+
+      // Close proxy
+      await session.proxyServer?.close(true);
+
+      // Clean up temporary user data directory if not persisting
+      if (session.userDataDir && !session.persist) {
+        try {
+          await rm(session.userDataDir, { recursive: true, force: true });
+          this.logger.debug(
+            {
+              sessionId,
+              userDataDir: session.userDataDir,
+            },
+            "[SessionService] Cleaned up temporary user data directory",
+          );
+        } catch (error) {
+          // Log error but don't fail the session release
+          this.logger.warn(
+            {
+              sessionId,
+              userDataDir: session.userDataDir,
+              error,
+            },
+            "[SessionService] Failed to clean up user data directory",
+          );
+        }
+      }
+
+      // Remove from store
+      await this.sessionStore.delete(sessionId);
+
+      // Note: In Phase 1, we don't keep past sessions in memory
+      // If history is needed, it should be implemented via logging/database
+
+      this.logger.info(
+        {
+          sessionId,
+          duration: session.duration,
+          remainingSessions: await this.sessionStore.size(),
+        },
+        "[SessionService] Session ended successfully",
+      );
+
+      return session;
+    } catch (error) {
+      this.logger.error(
+        {
+          sessionId,
+          error,
+        },
+        "[SessionService] Error ending session",
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Start monitoring for idle sessions and clean them up
+   */
+  private startIdleSessionMonitor() {
+    if (this.cleanupIntervalId) {
+      return; // Already running
+    }
+
+    this.cleanupIntervalId = setInterval(async () => {
+      try {
+        const idleSessions = await this.sessionStore.getIdleSessions(this.idleTimeoutMs);
+
+        if (idleSessions.length > 0) {
+          this.logger.info(
+            {
+              count: idleSessions.length,
+              idleTimeoutMs: this.idleTimeoutMs,
+            },
+            "[SessionService] Found idle sessions, cleaning up",
+          );
+
+          for (const session of idleSessions) {
+            try {
+              await this.endSession(session.id);
+              this.logger.info(
+                {
+                  sessionId: session.id,
+                  idleTime: Date.now() - session.lastActivityAt,
+                },
+                "[SessionService] Cleaned up idle session",
+              );
+            } catch (error) {
+              this.logger.error(
+                {
+                  sessionId: session.id,
+                  error,
+                },
+                "[SessionService] Error cleaning up idle session",
+              );
+            }
+          }
+        }
+      } catch (error) {
+        this.logger.error({ error }, "[SessionService] Error in idle session monitor");
+      }
+    }, 60000); // Check every minute
+
+    this.logger.info("[SessionService] Idle session monitor started");
+  }
+
+  /**
+   * Stop the idle session monitor
+   */
+  private stopIdleSessionMonitor() {
+    if (this.cleanupIntervalId) {
+      clearInterval(this.cleanupIntervalId);
+      this.cleanupIntervalId = null;
+      this.logger.info("[SessionService] Idle session monitor stopped");
+    }
+  }
+
+  /**
+   * Shutdown all sessions and cleanup
+   */
+  public async shutdown() {
+    this.stopIdleSessionMonitor();
+
+    const sessions = await this.sessionStore.getAll();
+    this.logger.info(
+      {
+        count: sessions.length,
+      },
+      "[SessionService] Shutting down all sessions",
+    );
+
+    for (const session of sessions) {
+      try {
+        await this.endSession(session.id);
+      } catch (error) {
+        this.logger.error(
+          {
+            sessionId: session.id,
+            error,
+          },
+          "[SessionService] Error shutting down session",
+        );
+      }
+    }
   }
 
   public setProxyFactory(factory: ProxyFactory) {

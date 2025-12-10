@@ -68,9 +68,11 @@ const browserInstancePlugin: FastifyPluginAsync = async (fastify, _options) => {
     },
   );
 
+  // Phase 1: Multi-session support - Don't launch default browser
+  // Each session will launch its own independent browser via SessionBrowser
+  // CDPService is only used for default configs
   fastify.addHook("onListen", async function () {
-    this.log.info("Launching default browser...");
-    await cdpService.launch();
+    this.log.info("Multi-session mode enabled - sessions will launch independent browsers");
   });
 };
 

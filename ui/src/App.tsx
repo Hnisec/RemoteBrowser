@@ -1,5 +1,6 @@
 import "@fontsource/inter";
 import "@radix-ui/themes/styles.css";
+import { BrowserRouter, Routes, Route } from "react-router-dom";
 import RootLayout from "@/root-layout";
 import { client } from "@/steel-client";
 import { env } from "@/env";
@@ -9,7 +10,14 @@ client.setConfig({
 });
 
 function App() {
-  return <RootLayout />;
+  return (
+    <BrowserRouter basename="/ui">
+      <Routes>
+        <Route path="/sessions/:id" element={<RootLayout />} />
+        <Route path="/" element={<RootLayout />} />
+      </Routes>
+    </BrowserRouter>
+  );
 }
 
 export default App;
