@@ -18,11 +18,22 @@ class AuthService {
 
   private getStoredUser(): User | null {
     const user = localStorage.getItem("auth_user");
-    return user ? JSON.parse(user) : null;
+    if (!user || user === "undefined" || user === "null") {
+      return null;
+    }
+    try {
+      return JSON.parse(user);
+    } catch {
+      // Invalid JSON, clear the corrupted data
+      this.removeStoredUser();
+      return null;
+    }
   }
 
   private setStoredUser(user: User): void {
-    localStorage.setItem("auth_user", JSON.stringify(user));
+    if (user) {
+      localStorage.setItem("auth_user", JSON.stringify(user));
+    }
   }
 
   private removeStoredUser(): void {
@@ -100,8 +111,7 @@ class AuthService {
         return null;
       }
 
-      const data = await response.json();
-      const user = data.user;
+      const user = await response.json();
       this.setStoredUser(user);
       return user;
     } catch {

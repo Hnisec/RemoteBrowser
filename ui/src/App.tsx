@@ -11,6 +11,11 @@ import { env } from "@/env";
 
 // Pages
 import { LoginPage } from "@/pages/login-page";
+import {
+  ProjectListPage,
+  ProjectFormPage,
+  ProjectDetailPage,
+} from "@/pages/projects";
 
 // Layouts
 import { MainLayout } from "@/components/layout/main-layout";
@@ -55,6 +60,12 @@ function App() {
                 {/* Sessions */}
                 <Route path="/" element={<SessionContainer />} />
                 <Route path="/sessions/:id" element={<SessionContainer />} />
+
+                {/* Projects */}
+                <Route path="/projects" element={<ProjectListPage />} />
+                <Route path="/projects/new" element={<ProjectFormPage />} />
+                <Route path="/projects/:id" element={<ProjectDetailPage />} />
+                <Route path="/projects/:id/edit" element={<ProjectFormPage />} />
               </Route>
             </Routes>
           </AuthProvider>
