@@ -15,7 +15,7 @@ npm run db:migrate -w api
 testadmin/test123456
 
 {
-  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiJiZDRiNmRjZC03ZjU3LTQxYzEtODUyOC05Nzc0NWMxNTIzMGMiLCJ1c2VybmFtZSI6InRlc3RhZG1pbiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc2NTQzMTUwOSwiZXhwIjoxNzY1NTE3OTA5fQ.wvMx22Ik4eaDbV0-b_dP-3BsCeSSzOWepXJ9hI2L4fU",
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiJiZDRiNmRjZC03ZjU3LTQxYzEtODUyOC05Nzc0NWMxNTIzMGMiLCJ1c2VybmFtZSI6InRlc3RhZG1pbiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc2NTQzMzI2NiwiZXhwIjoxNzY1NTE5NjY2fQ.nWDyu9BtzoARYGhiyiVuEOd_yWfS-sAMiRo_wEtn6NY",
   "user": {
     "id": "bd4b6dcd-7f57-41c1-8528-97745c15230c",
     "username": "testadmin",

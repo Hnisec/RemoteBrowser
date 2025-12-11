@@ -1,0 +1,125 @@
+import { env } from "@/env";
+import type { LoginRequest, LoginResponse, User } from "@/types/auth";
+
+const API_URL = env.VITE_API_URL;
+
+class AuthService {
+  private getToken(): string | null {
+    return localStorage.getItem("auth_token");
+  }
+
+  private setToken(token: string): void {
+    localStorage.setItem("auth_token", token);
+  }
+
+  private removeToken(): void {
+    localStorage.removeItem("auth_token");
+  }
+
+  private getStoredUser(): User | null {
+    const user = localStorage.getItem("auth_user");
+    return user ? JSON.parse(user) : null;
+  }
+
+  private setStoredUser(user: User): void {
+    localStorage.setItem("auth_user", JSON.stringify(user));
+  }
+
+  private removeStoredUser(): void {
+    localStorage.removeItem("auth_user");
+  }
+
+  getAuthHeaders(): Record<string, string> {
+    const token = this.getToken();
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  }
+
+  async login(credentials: LoginRequest): Promise<LoginResponse> {
+    const response = await fetch(`${API_URL}/v1/auth/login`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(credentials),
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ message: "Login failed" }));
+      throw new Error(error.message || "Login failed");
+    }
+
+    const data: LoginResponse = await response.json();
+
+    if (data.token) {
+      this.setToken(data.token);
+      this.setStoredUser(data.user);
+    }
+
+    return data;
+  }
+
+  async logout(): Promise<void> {
+    const token = this.getToken();
+
+    if (token) {
+      try {
+        await fetch(`${API_URL}/v1/auth/logout`, {
+          method: "POST",
+          headers: {
+            ...this.getAuthHeaders(),
+          },
+        });
+      } catch {
+        // Ignore logout API errors, still clear local state
+      }
+    }
+
+    this.removeToken();
+    this.removeStoredUser();
+  }
+
+  async getCurrentUser(): Promise<User | null> {
+    const token = this.getToken();
+
+    if (!token) {
+      return null;
+    }
+
+    try {
+      const response = await fetch(`${API_URL}/v1/auth/me`, {
+        headers: {
+          ...this.getAuthHeaders(),
+        },
+      });
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          this.removeToken();
+          this.removeStoredUser();
+        }
+        return null;
+      }
+
+      const data = await response.json();
+      const user = data.user;
+      this.setStoredUser(user);
+      return user;
+    } catch {
+      return this.getStoredUser();
+    }
+  }
+
+  isAuthenticated(): boolean {
+    return !!this.getToken();
+  }
+
+  getCachedUser(): User | null {
+    return this.getStoredUser();
+  }
+
+  getCachedToken(): string | null {
+    return this.getToken();
+  }
+}
+
+export const authService = new AuthService();
