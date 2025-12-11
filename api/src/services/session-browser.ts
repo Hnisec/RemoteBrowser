@@ -3,6 +3,8 @@ import puppeteer, { Browser } from "puppeteer-core";
 import { getChromeExecutablePath } from "../utils/browser.js";
 import { env } from "../env.js";
 
+export type BrowserDisconnectCallback = () => void;
+
 /**
  * Lightweight Browser wrapper for multi-session support
  * Each instance manages its own independent Browser process with dynamic port
@@ -11,10 +13,19 @@ export class SessionBrowser {
   private browser: Browser | null = null;
   private logger: FastifyBaseLogger;
   private chromeExecPath: string;
+  private onDisconnectCallback: BrowserDisconnectCallback | null = null;
+  private intentionalShutdown = false;
 
   constructor(logger: FastifyBaseLogger) {
     this.logger = logger;
     this.chromeExecPath = getChromeExecutablePath();
+  }
+
+  /**
+   * Set callback to be called when browser disconnects unexpectedly
+   */
+  onDisconnect(callback: BrowserDisconnectCallback): void {
+    this.onDisconnectCallback = callback;
   }
 
   async launch(options: {
@@ -58,6 +69,16 @@ export class SessionBrowser {
       defaultViewport: dimensions ? { width: dimensions.width, height: dimensions.height } : null,
     });
 
+    // Listen for browser disconnect
+    this.browser.on("disconnected", () => {
+      this.logger.info("[SessionBrowser] Browser disconnected");
+      if (!this.intentionalShutdown && this.onDisconnectCallback) {
+        this.logger.warn("[SessionBrowser] Browser disconnected unexpectedly, calling callback");
+        this.onDisconnectCallback();
+      }
+      this.browser = null;
+    });
+
     this.logger.info(
       {
         pid: this.browser.process()?.pid,
@@ -70,6 +91,7 @@ export class SessionBrowser {
   }
 
   async shutdown(): Promise<void> {
+    this.intentionalShutdown = true;
     if (this.browser) {
       try {
         // Try graceful shutdown first

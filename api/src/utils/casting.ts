@@ -13,7 +13,11 @@ export const navigatePage = async (
   } else if (event.action === "refresh") {
     await targetPage.reload();
   } else if (event.url) {
-    const formattedUrl = normalizeUrl(event.url) || event.url;
+    const formattedUrl = normalizeUrl(event.url);
+    if (!formattedUrl) {
+      console.warn(`Invalid URL provided for navigation: ${event.url}`);
+      return; // Don't attempt to navigate to invalid URL
+    }
     await targetPage.goto(formattedUrl);
   }
 };

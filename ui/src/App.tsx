@@ -1,6 +1,6 @@
 import "@fontsource/inter";
 import "@radix-ui/themes/styles.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AuthProvider } from "@/contexts/auth-context";
@@ -16,15 +16,18 @@ import {
   ProjectFormPage,
   ProjectDetailPage,
 } from "@/pages/projects";
+import {
+  SessionListPage,
+  SessionFormPage,
+  SessionDetailPage,
+  SessionViewPage,
+} from "@/pages/sessions";
 
 // Layouts
 import { MainLayout } from "@/components/layout/main-layout";
 
 // Route Guards
 import { PrivateRoute, PublicRoute } from "@/components/auth/route-guards";
-
-// Containers
-import { SessionContainer } from "@/containers/session-container";
 
 client.setConfig({
   baseUrl: env.VITE_API_URL,
@@ -57,9 +60,14 @@ function App() {
                   </PrivateRoute>
                 }
               >
+                {/* Default Route - Redirect to sessions */}
+                <Route path="/" element={<Navigate to="/sessions" replace />} />
+
                 {/* Sessions */}
-                <Route path="/" element={<SessionContainer />} />
-                <Route path="/sessions/:id" element={<SessionContainer />} />
+                <Route path="/sessions" element={<SessionListPage />} />
+                <Route path="/sessions/new" element={<SessionFormPage />} />
+                <Route path="/sessions/:id" element={<SessionDetailPage />} />
+                <Route path="/sessions/:id/view" element={<SessionViewPage />} />
 
                 {/* Projects */}
                 <Route path="/projects" element={<ProjectListPage />} />

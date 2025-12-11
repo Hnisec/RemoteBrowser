@@ -40,6 +40,7 @@
     "copy:migrations": "mkdir -p build/database/migrations && cp -r src/database/migrations/* build/database/migrations/",
     "prepare:recorder": "cd extensions/recorder && npm install && npm run build",
     "dev": "npm run prepare:recorder && tsx watch src/index.ts",
+    "dev:stable": "npm run prepare:recorder && tsx src/index.ts",
     "test": "echo \"Error: no test specified\" && exit 1",
     "pretty": "prettier --write \"src/**/*.ts\"",
     "generate:openapi": "tsx ./openapi/generate.ts",

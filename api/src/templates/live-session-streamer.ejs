@@ -1147,7 +1147,12 @@
                           return;
                       } else if (payload.type === "activeTabChange") {
                         // Handle tab activation from server
-                        if (tabs[payload.pageId] && activeTabId !== payload.pageId) {
+                        // If the tab doesn't exist yet, create it first
+                        if (!tabs[payload.pageId]) {
+                            console.log(`Tab ${payload.pageId} doesn't exist yet, creating it before activation`);
+                            createTab(payload.pageId, '', 'Loading...', null);
+                        }
+                        if (activeTabId !== payload.pageId) {
                             activateTab(payload.pageId);
                         }
                         return;

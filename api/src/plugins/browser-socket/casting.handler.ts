@@ -212,7 +212,92 @@ export async function handleCastSession(
               //@ts-expect-error
               const pageId = target._targetId;
               activePages.set(pageId, page);
+
+              // Get the target URL - this is the URL the page is supposed to navigate to
+              const targetUrl = target.url();
+              const currentPageUrl = page.url();
+
+              console.log(
+                `[TabDiscovery] New page created: pageId=${pageId}, targetUrl=${targetUrl}, currentPageUrl=${currentPageUrl}`,
+              );
+
+              // If the page is about:blank but has a target URL, wait for navigation
+              // This handles cases where links with target="_blank" create new tabs
+              if (
+                (currentPageUrl === "about:blank" || currentPageUrl === "") &&
+                targetUrl &&
+                targetUrl !== "about:blank" &&
+                targetUrl !== ""
+              ) {
+                console.log(
+                  `[TabDiscovery] Page is blank but has target URL, waiting for navigation to: ${targetUrl}`,
+                );
+
+                // Wait for navigation to start (with timeout)
+                try {
+                  await Promise.race([
+                    page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 5000 }),
+                    new Promise((resolve) => setTimeout(resolve, 5000)),
+                  ]);
+                } catch (navErr) {
+                  // Navigation might already be complete or timed out
+                  console.log(
+                    `[TabDiscovery] Navigation wait completed or timed out for page ${pageId}`,
+                  );
+
+                  // Check if the page is still blank after waiting
+                  const urlAfterWait = page.url();
+                  if (urlAfterWait === "about:blank" || urlAfterWait === "") {
+                    console.log(
+                      `[TabDiscovery] Page still blank after wait, attempting to navigate to: ${targetUrl}`,
+                    );
+                    // Try to navigate to the target URL if page is still blank
+                    try {
+                      await page.goto(targetUrl, {
+                        waitUntil: "domcontentloaded",
+                        timeout: 10000,
+                      });
+                    } catch (gotoErr) {
+                      console.error(`[TabDiscovery] Failed to navigate to ${targetUrl}:`, gotoErr);
+                    }
+                  }
+                }
+              } else if (currentPageUrl === "about:blank" || currentPageUrl === "") {
+                // For pages that are still about:blank without a target URL,
+                // wait a short time to see if they start loading, then check opener
+                await new Promise((resolve) => setTimeout(resolve, 500));
+
+                // After waiting, check if page has started loading
+                const urlAfterWait = page.url();
+                if (urlAfterWait === "about:blank" || urlAfterWait === "") {
+                  // Try to get the intended URL from the page's opener
+                  try {
+                    const openerUrl = await page.evaluate(() => {
+                      // Check if the page has opener information
+                      if (window.opener) {
+                        return window.opener.location?.href || null;
+                      }
+                      return null;
+                    });
+                    console.log(`[TabDiscovery] Page opener URL: ${openerUrl}`);
+                  } catch {
+                    // Ignore errors accessing opener
+                  }
+                }
+              }
+
               await sendTabList();
+
+              // Notify frontend that the new tab should be activated
+              // When a link opens a new tab, the browser usually activates it
+              if (ws.readyState === WebSocket.OPEN) {
+                ws.send(
+                  JSON.stringify({
+                    type: "activeTabChange",
+                    pageId,
+                  }),
+                );
+              }
             } catch (err) {
               console.error("Error handling new target:", err);
             }
@@ -224,6 +309,11 @@ export async function handleCastSession(
             try {
               //@ts-expect-error
               const pageId = target._targetId;
+              console.log(
+                `[TabDiscovery] Target destroyed: pageId=${pageId}, wasTracked=${activePages.has(
+                  pageId,
+                )}`,
+              );
               if (activePages.has(pageId)) {
                 activePages.delete(pageId);
 
@@ -269,7 +359,9 @@ export async function handleCastSession(
 
         return;
       } else {
-        const targetResult = await findTargetPage(pages);
+        // Re-fetch pages to ensure we have the latest list (handles race conditions with new tabs)
+        const currentPages = await browser.pages();
+        const targetResult = await findTargetPage(currentPages);
 
         if (!targetResult) {
           console.error(
@@ -339,7 +431,13 @@ export async function handleCastSession(
               }
               case "navigation": {
                 const { event } = data as NavigationEvent;
-                await navigatePage(event, targetPage);
+                try {
+                  await navigatePage(event, targetPage);
+                } catch (navError) {
+                  console.error("Navigation error (non-fatal):", navError);
+                  // Navigation errors should not break the connection
+                  // Just log and continue
+                }
                 break;
               }
               case "closeTab": {
@@ -388,7 +486,9 @@ export async function handleCastSession(
         });
 
         // Setup device metrics and start screencast
-        // console.log(`[Cast] Setting up screencast for session ${sessionId}, page ${targetPageId}`);
+        console.log(
+          `[Cast] Setting up screencast for session ${sessionId}, page ${targetPageId}, url=${targetPage.url()}`,
+        );
 
         await targetClient.send("Page.setDeviceMetricsOverride", {
           screenHeight: height,
@@ -400,19 +500,56 @@ export async function handleCastSession(
           deviceScaleFactor: 1,
         });
 
-        // console.log(`[Cast] Starting screencast for session ${sessionId}`);
+        console.log(`[Cast] Starting screencast for session ${sessionId}`);
         await targetClient.send("Page.startScreencast", {
           format: "jpeg",
           quality: 75,
           maxWidth: width,
           maxHeight: height,
         });
-        // console.log(`[Cast] Screencast started successfully for session ${sessionId}`);
+        console.log(`[Cast] Screencast started successfully for session ${sessionId}`);
+
+        // If the page is still loading or is about:blank, wait for it to be ready
+        // and force a visual update to trigger screencast frames
+        const currentUrl = targetPage.url();
+        if (currentUrl === "about:blank" || currentUrl === "") {
+          console.log(`[Cast] Page is blank, waiting for navigation...`);
+          // Wait a bit for the page to start loading
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+
+        // Force a visual update by triggering a small viewport change
+        // This helps Chrome start sending screencast frames
+        try {
+          await targetClient.send("Page.bringToFront");
+        } catch (e) {
+          // Ignore errors
+        }
+
+        // Listen for page navigation to ensure screencast updates after navigation
+        targetPage.on("framenavigated", async (frame) => {
+          // Only care about main frame navigation
+          if (frame === targetPage?.mainFrame()) {
+            console.log(`[Cast] Main frame navigated to: ${frame.url()}`);
+            // Force a visual update after navigation
+            try {
+              await targetClient?.send("Page.bringToFront");
+            } catch (e) {
+              // Ignore errors
+            }
+          }
+        });
 
         // Handle screencast frames
+        let frameCount = 0;
         targetClient.on("Page.screencastFrame", async ({ data, sessionId: frameSessionId }) => {
           try {
-            // console.log(`[Cast] Received screencast frame for session ${sessionId}`);
+            frameCount++;
+            if (frameCount <= 3) {
+              console.log(
+                `[Cast] Received screencast frame #${frameCount} for page ${targetPageId}`,
+              );
+            }
 
             // Acknowledge the frame right away to free up memory
             await targetClient?.send("Page.screencastFrameAck", { sessionId: frameSessionId });
@@ -444,8 +581,12 @@ export async function handleCastSession(
             try {
               //@ts-expect-error
               const pageId = target._targetId;
+              console.log(
+                `[Cast] Target destroyed: pageId=${pageId}, targetPageId=${targetPageId}`,
+              );
 
               if (pageId === targetPageId) {
+                console.log(`[Cast] Current target page was destroyed, sending targetClosed event`);
                 if (ws.readyState === WebSocket.OPEN) {
                   ws.send(
                     JSON.stringify({

@@ -299,6 +299,32 @@ export class SessionService {
         dimensions: finalDimensions,
       });
 
+      // Register callback for unexpected browser disconnect
+      sessionBrowser.onDisconnect(() => {
+        this.handleBrowserDisconnect(newSessionId);
+      });
+
+      // Navigate to target URL if provided
+      if (targetUrl) {
+        const browser = sessionBrowser.getBrowser();
+        if (browser) {
+          const pages = await browser.pages();
+          const page = pages[0] || (await browser.newPage());
+          try {
+            this.logger.info(
+              { sessionId: newSessionId, targetUrl },
+              "[SessionService] Navigating to target URL",
+            );
+            await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
+          } catch (navError) {
+            this.logger.warn(
+              { sessionId: newSessionId, targetUrl, error: navError },
+              "[SessionService] Failed to navigate to target URL, continuing with blank page",
+            );
+          }
+        }
+      }
+
       // Update session with browser details
       const browser = sessionBrowser.getBrowser();
 
@@ -339,6 +365,107 @@ export class SessionService {
       );
 
       throw error;
+    }
+  }
+
+  /**
+   * Handle unexpected browser disconnect
+   * Updates session status and cleans up resources without trying to close the already-disconnected browser
+   */
+  private async handleBrowserDisconnect(sessionId: string): Promise<void> {
+    this.logger.warn({ sessionId }, "[SessionService] Handling unexpected browser disconnect");
+
+    const session = await this.sessionStore.get(sessionId);
+    if (!session) {
+      this.logger.warn(
+        { sessionId },
+        "[SessionService] Session not found during disconnect handling, may have been already cleaned up",
+      );
+      return;
+    }
+
+    try {
+      // Update session status to "failed" to indicate unexpected termination
+      session.status = "failed";
+      session.complete();
+      session.duration = new Date().getTime() - new Date(session.createdAt).getTime();
+
+      if (session.proxyServer) {
+        session.proxyTxBytes = session.proxyServer.txBytes;
+        session.proxyRxBytes = session.proxyServer.rxBytes;
+      }
+
+      // Close all active WebSocket connections with error message
+      if (session.websocketConnections && session.websocketConnections.size > 0) {
+        this.logger.info(
+          {
+            sessionId,
+            connectionCount: session.websocketConnections.size,
+          },
+          "[SessionService] Closing WebSocket connections due to browser disconnect",
+        );
+
+        for (const ws of session.websocketConnections) {
+          try {
+            if (ws.readyState === 1) {
+              // WebSocket.OPEN
+              // Send a message to inform clients about the disconnect
+              ws.send(
+                JSON.stringify({
+                  type: "browserDisconnected",
+                  sessionId,
+                  message: "Browser process terminated unexpectedly",
+                }),
+              );
+              ws.close(1011, "Browser disconnected");
+            }
+          } catch (error) {
+            this.logger.warn(
+              { sessionId, error },
+              "[SessionService] Error closing WebSocket connection during disconnect handling",
+            );
+          }
+        }
+        session.websocketConnections.clear();
+      }
+
+      // Close proxy
+      await session.proxyServer?.close(true);
+
+      // Clean up temporary user data directory if not persisting
+      if (session.userDataDir && !session.persist) {
+        await this.cleanupUserDataDir(sessionId, session.userDataDir);
+      }
+
+      // Remove from active sessions store
+      await this.sessionStore.delete(sessionId);
+
+      // Add to past sessions for history (if needed)
+      this.pastSessions.push(session);
+
+      this.logger.info(
+        {
+          sessionId,
+          duration: session.duration,
+          remainingSessions: await this.sessionStore.size(),
+        },
+        "[SessionService] Session cleaned up after unexpected browser disconnect",
+      );
+    } catch (error) {
+      this.logger.error(
+        { sessionId, error },
+        "[SessionService] Error during browser disconnect handling",
+      );
+
+      // Force remove from store even if cleanup fails
+      try {
+        await this.sessionStore.delete(sessionId);
+      } catch (deleteError) {
+        this.logger.error(
+          { sessionId, error: deleteError },
+          "[SessionService] Failed to delete session from store",
+        );
+      }
     }
   }
 

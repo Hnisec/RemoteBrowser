@@ -25,7 +25,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   {
     label: "Sessions",
-    href: "/",
+    href: "/sessions",
     icon: <DesktopIcon className="h-4 w-4" />,
   },
   {
@@ -77,10 +77,7 @@ export function Header() {
 
         <nav className="flex items-center gap-1 flex-1">
           {allNavItems.map((item) => {
-            const isActive =
-              item.href === "/"
-                ? location.pathname === "/" || location.pathname.startsWith("/sessions")
-                : location.pathname.startsWith(item.href);
+            const isActive = location.pathname.startsWith(item.href);
 
             return (
               <Link key={item.href} to={item.href}>

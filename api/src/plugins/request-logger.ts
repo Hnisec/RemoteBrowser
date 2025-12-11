@@ -19,26 +19,27 @@ const logger: FastifyPluginAsync = async (fastify) => {
     done();
   });
 
-  fastify.addHook("onResponse", (req, reply, done) => {
-    if (
-      req.method !== "OPTIONS" &&
-      req.raw.url !== "/status" &&
-      req.raw.url !== "/v1/events" &&
-      req.raw.url !== "/"
-    ) {
-      req.log.info(
-        {
-          ip: getClientIp(req),
-          url: req.raw.url,
-          method: req.method,
-          statusCode: reply.raw.statusCode,
-          durationMs: roundMS(now() - reply.startTime),
-        },
-        "request completed",
-      );
-    }
-    done();
-  });
+  // Commented out request logging to reduce console noise
+  // fastify.addHook("onResponse", (req, reply, done) => {
+  //   if (
+  //     req.method !== "OPTIONS" &&
+  //     req.raw.url !== "/status" &&
+  //     req.raw.url !== "/v1/events" &&
+  //     req.raw.url !== "/"
+  //   ) {
+  //     req.log.info(
+  //       {
+  //         ip: getClientIp(req),
+  //         url: req.raw.url,
+  //         method: req.method,
+  //         statusCode: reply.raw.statusCode,
+  //         durationMs: roundMS(now() - reply.startTime),
+  //       },
+  //       "request completed",
+  //     );
+  //   }
+  //   done();
+  // });
 };
 
 export default fp(logger);

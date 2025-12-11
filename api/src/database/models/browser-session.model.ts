@@ -4,7 +4,7 @@ export interface BrowserSession {
   project_id: string | null;
   name: string | null;
   target_url: string | null;
-  status: "live" | "released" | "timeout" | "error";
+  status: "live" | "released" | "timeout" | "error" | "failed";
   config: Record<string, unknown>;
   created_at: Date;
   ended_at: Date | null;
@@ -21,7 +21,7 @@ export interface BrowserSessionCreateInput {
 }
 
 export interface BrowserSessionUpdateInput {
-  status?: "live" | "released" | "timeout" | "error";
+  status?: "live" | "released" | "timeout" | "error" | "failed";
   ended_at?: Date;
   last_activity_at?: Date;
 }

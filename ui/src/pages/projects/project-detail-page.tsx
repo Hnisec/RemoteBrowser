@@ -1,17 +1,12 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
-import { ArrowLeft, Pencil, Plus, Star, ExternalLink, Clock, Trash2 } from "lucide-react";
+import { ArrowLeft, Pencil, Plus, Star, ExternalLink, Clock, Trash2, StopCircle, Play } from "lucide-react";
 import { projectService } from "@/services/project.service";
+import { sessionService } from "@/services/session.service";
 import { LoadingSpinner } from "@/components/icons/LoadingSpinner";
 import { GlowingGreenDot } from "@/components/icons/GlowingGreenDot";
 import type { Project } from "@/types/project";
-
-interface Session {
-  id: string;
-  status: string;
-  createdAt: string;
-  expiresAt?: string;
-}
+import type { Session } from "@/types/session";
 
 export function ProjectDetailPage() {
   const navigate = useNavigate();
@@ -22,6 +17,7 @@ export function ProjectDetailPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [releaseSessionId, setReleaseSessionId] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -33,10 +29,9 @@ export function ProjectDetailPage() {
         const projectData = await projectService.getProject(id);
         setProject(projectData);
 
-        // TODO: Fetch sessions for this project when API is available
-        // const sessionsData = await sessionService.getSessionsByProject(id);
-        // setSessions(sessionsData.sessions);
-        setSessions([]);
+        // Fetch sessions for this project
+        const sessionsData = await sessionService.getSessions({ projectId: id });
+        setSessions(sessionsData.sessions);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load project");
       } finally {
@@ -55,6 +50,18 @@ export function ProjectDetailPage() {
       navigate("/projects");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete project");
+    }
+  };
+
+  const handleReleaseSession = async (sessionId: string) => {
+    try {
+      await sessionService.releaseSession(sessionId);
+      setSessions((prev) =>
+        prev.map((s) => (s.id === sessionId ? { ...s, status: "released" as const } : s))
+      );
+      setReleaseSessionId(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to release session");
     }
   };
 
@@ -186,7 +193,7 @@ export function ProjectDetailPage() {
               <p className="text-sm text-gray-500">此项目中的浏览器会话</p>
             </div>
             <button
-              onClick={() => navigate(`/?projectId=${id}`)}
+              onClick={() => navigate(`/sessions/new?projectId=${id}`)}
               className="bg-[#4CAF50] hover:bg-[#45a049] text-white px-4 py-2 rounded-md text-sm font-medium transition-colors inline-flex items-center"
             >
               <Plus className="mr-2 h-4 w-4" />
@@ -205,18 +212,28 @@ export function ProjectDetailPage() {
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-gray-200">
-                    <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">会话 ID</th>
+                    <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">会话</th>
                     <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">状态</th>
+                    <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">时长</th>
                     <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">创建时间</th>
-                    <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">过期时间</th>
                     <th className="text-right py-3 px-4 text-sm font-medium text-gray-500">操作</th>
                   </tr>
                 </thead>
                 <tbody>
                   {sessions.map((session) => (
                     <tr key={session.id} className="border-b border-gray-100 hover:bg-gray-50">
-                      <td className="py-3 px-4 font-mono text-sm">
-                        {session.id.slice(0, 8)}...
+                      <td className="py-3 px-4">
+                        <Link
+                          to={`/sessions/${session.id}`}
+                          className="text-[#2196F3] hover:underline font-medium"
+                        >
+                          {session.name || session.id.slice(0, 8)}
+                        </Link>
+                        {session.targetUrl && (
+                          <div className="text-xs text-gray-400 truncate max-w-[200px]">
+                            {session.targetUrl}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2">
@@ -224,25 +241,50 @@ export function ProjectDetailPage() {
                           <span className={`px-2 py-1 rounded-full text-xs font-medium ${
                             session.status === "live"
                               ? "bg-green-100 text-green-700"
+                              : session.status === "idle"
+                              ? "bg-yellow-100 text-yellow-700"
+                              : session.status === "failed"
+                              ? "bg-red-100 text-red-700"
                               : "bg-gray-100 text-gray-600"
                           }`}>
-                            {session.status === "live" ? "活跃" : "已关闭"}
+                            {sessionService.getStatusLabel(session.status)}
                           </span>
                         </div>
                       </td>
                       <td className="py-3 px-4 text-sm text-gray-600">
-                        {formatDate(session.createdAt)}
+                        {sessionService.formatDuration(session.duration)}
                       </td>
                       <td className="py-3 px-4 text-sm text-gray-600">
-                        {session.expiresAt ? formatDate(session.expiresAt) : "-"}
+                        {formatDate(session.createdAt)}
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <Link
-                          to={`/sessions/${session.id}`}
-                          className="text-[#2196F3] hover:text-[#1976D2] transition-colors"
-                        >
-                          <ExternalLink className="h-4 w-4 inline" />
-                        </Link>
+                        <div className="flex items-center justify-end gap-2">
+                          <Link
+                            to={`/sessions/${session.id}`}
+                            className="text-gray-400 hover:text-[#2196F3] transition-colors"
+                            title="查看详情"
+                          >
+                            <ExternalLink className="h-4 w-4" />
+                          </Link>
+                          {session.status === "live" && (
+                            <>
+                              <Link
+                                to={`/sessions/${session.id}/view`}
+                                className="text-gray-400 hover:text-[#4CAF50] transition-colors"
+                                title="实时预览"
+                              >
+                                <Play className="h-4 w-4" />
+                              </Link>
+                              <button
+                                onClick={() => setReleaseSessionId(session.id)}
+                                className="text-gray-400 hover:text-red-500 transition-colors"
+                                title="释放会话"
+                              >
+                                <StopCircle className="h-4 w-4" />
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -272,6 +314,32 @@ export function ProjectDetailPage() {
                   className="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-md transition-colors"
                 >
                   删除
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Release Session Confirmation Dialog */}
+        {releaseSessionId && (
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center">
+            <div className="bg-white rounded-lg p-6 max-w-md mx-4 shadow-xl">
+              <h2 className="text-xl font-bold text-gray-800 mb-2">释放会话</h2>
+              <p className="text-gray-500 mb-6">
+                确定要释放这个会话吗？浏览器实例将被关闭，此操作无法撤销。
+              </p>
+              <div className="flex justify-end gap-3">
+                <button
+                  onClick={() => setReleaseSessionId(null)}
+                  className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50 transition-colors"
+                >
+                  取消
+                </button>
+                <button
+                  onClick={() => handleReleaseSession(releaseSessionId)}
+                  className="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-md transition-colors"
+                >
+                  释放
                 </button>
               </div>
             </div>

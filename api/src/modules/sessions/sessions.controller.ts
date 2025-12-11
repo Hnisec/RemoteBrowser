@@ -271,6 +271,7 @@ export const handleGetSessions = async (
 
     // Get running sessions from memory
     const runningSessions = await server.sessionService.getAllSessions();
+    const runningSessionIds = new Set(runningSessions.map((s) => s.id));
 
     // Filter running sessions based on user permissions
     let filteredRunningSessions = runningSessions;
@@ -330,6 +331,38 @@ export const handleGetSessions = async (
         });
         dbSessions = result.sessions;
         dbTotal = result.total;
+      }
+    }
+
+    // Check for stale "live" sessions in database and update them
+    // These are sessions marked as "live" in DB but not running in memory
+    const staleSessions = dbSessions.filter(
+      (dbSession) => dbSession.status === "live" && !runningSessionIds.has(dbSession.id),
+    );
+
+    if (staleSessions.length > 0) {
+      server.log.info(
+        { count: staleSessions.length, sessionIds: staleSessions.map((s) => s.id) },
+        "Found stale live sessions in database, marking as failed",
+      );
+
+      // Update stale sessions to "failed" status in background
+      for (const staleSession of staleSessions) {
+        browserSessionRepository
+          .update(staleSession.id, {
+            status: "failed",
+            ended_at: new Date(),
+          })
+          .catch((err) => {
+            server.log.error(
+              { sessionId: staleSession.id, error: err },
+              "Failed to update stale session status",
+            );
+          });
+
+        // Update the local object for immediate response
+        staleSession.status = "failed";
+        staleSession.ended_at = new Date();
       }
     }
 
@@ -554,6 +587,7 @@ export const handleGetProjectSessions = async (
 
     // Get running sessions from memory that belong to this project
     const runningSessions = await server.sessionService.getAllSessions();
+    const runningSessionIds = new Set(runningSessions.map((s) => s.id));
     let filteredRunningSessions = runningSessions.filter((s) => s.projectId === projectId);
 
     // Apply status filter to running sessions
@@ -580,6 +614,37 @@ export const handleGetProjectSessions = async (
         status,
       },
     );
+
+    // Check for stale "live" sessions in database and update them
+    const staleSessions = dbSessions.filter(
+      (dbSession) => dbSession.status === "live" && !runningSessionIds.has(dbSession.id),
+    );
+
+    if (staleSessions.length > 0) {
+      server.log.info(
+        { count: staleSessions.length, sessionIds: staleSessions.map((s) => s.id), projectId },
+        "Found stale live sessions in project, marking as failed",
+      );
+
+      // Update stale sessions to "failed" status in background
+      for (const staleSession of staleSessions) {
+        browserSessionRepository
+          .update(staleSession.id, {
+            status: "failed",
+            ended_at: new Date(),
+          })
+          .catch((err) => {
+            server.log.error(
+              { sessionId: staleSession.id, error: err },
+              "Failed to update stale session status",
+            );
+          });
+
+        // Update the local object for immediate response
+        staleSession.status = "failed";
+        staleSession.ended_at = new Date();
+      }
+    }
 
     // Format database sessions (historical)
     const formattedDbSessions = dbSessions
