@@ -1,6 +1,14 @@
 import { ZodType, z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 
+/**
+ * Convert Zod schema to OpenAPI 3.0 compatible JSON Schema.
+ * This wrapper ensures consistent OpenAPI 3.0 format (uses nullable instead of type arrays).
+ */
+export const toOpenApiSchema = <T extends ZodType<unknown>>(schema: T) => {
+  return zodToJsonSchema(schema, { target: "openApi3" });
+};
+
 export type Models<Key extends string = string> = {
   readonly [K in Key]: ZodType<unknown>;
 };

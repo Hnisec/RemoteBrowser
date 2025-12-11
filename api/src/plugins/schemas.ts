@@ -44,7 +44,13 @@ const schemaPlugin: FastifyPluginAsync = async (fastify) => {
       ],
       paths: {}, // paths must be included even if it's an empty object
       components: {
-        securitySchemes: {},
+        securitySchemes: {
+          bearerAuth: {
+            type: "http",
+            scheme: "bearer",
+            bearerFormat: "JWT",
+          },
+        },
       },
     },
     refResolver: {

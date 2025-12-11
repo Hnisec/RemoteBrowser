@@ -19,7 +19,7 @@ const ScrapeRequest = z.object({
 });
 
 const ScrapeResponse = z.object({
-  content: z.record(z.nativeEnum(ScrapeFormat), z.any()),
+  content: z.record(z.nativeEnum(ScrapeFormat), z.string()),
   metadata: z.object({
     title: z.string().optional(),
     language: z.string().optional(),
@@ -43,7 +43,7 @@ const ScrapeResponse = z.object({
     canonical: z.string().optional(),
     favicon: z.string().optional(),
 
-    jsonLd: z.any().optional(),
+    jsonLd: z.record(z.string(), z.unknown()).optional(),
     statusCode: z.number().int(),
   }),
   links: z.array(
@@ -70,7 +70,11 @@ const ScreenshotRequest = z.object({
   logUrl: z.string().optional(),
 });
 
-const ScreenshotResponse = z.any();
+const ScreenshotResponse = z
+  .object({
+    data: z.string().describe("Base64 encoded screenshot data"),
+  })
+  .describe("Screenshot response containing base64 encoded image");
 
 const PDFRequest = z.object({
   url: z.string().optional(),
@@ -107,7 +111,11 @@ const SearchResponse = z.object({
   ),
 });
 
-const PDFResponse = z.any();
+const PDFResponse = z
+  .object({
+    data: z.string().describe("Base64 encoded PDF data"),
+  })
+  .describe("PDF response containing base64 encoded PDF document");
 
 export type ScrapeRequestBody = z.infer<typeof ScrapeRequest>;
 export type ScrapeRequest = FastifyRequest<{ Body: ScrapeRequestBody }>;

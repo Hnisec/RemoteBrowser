@@ -124,8 +124,8 @@ export const IndexedDBBlobFileSchema = z.object({
 });
 
 export const IndexedDBRecordSchema = z.object({
-  key: z.any(),
-  value: z.any(),
+  key: z.union([z.string(), z.number(), z.array(z.union([z.string(), z.number()]))]),
+  value: z.record(z.string(), z.unknown()),
   blobFiles: z.array(IndexedDBBlobFileSchema).optional(),
 });
 

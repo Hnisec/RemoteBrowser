@@ -1,5 +1,5 @@
 import { FastifyInstance } from "fastify";
-import { zodToJsonSchema } from "zod-to-json-schema";
+import { toOpenApiSchema } from "../../utils/schema.js";
 import {
   loginHandler,
   logoutHandler,
@@ -24,9 +24,9 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
         tags: ["Authentication"],
         summary: "User login",
         description: "Authenticate a user and return a JWT token",
-        body: zodToJsonSchema(loginSchema),
+        body: toOpenApiSchema(loginSchema),
         response: {
-          200: zodToJsonSchema(loginResponseSchema),
+          200: toOpenApiSchema(loginResponseSchema),
         },
       },
     },
@@ -44,7 +44,7 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
         description: "Logout the current user",
         security: [{ bearerAuth: [] }],
         response: {
-          200: zodToJsonSchema(logoutResponseSchema),
+          200: toOpenApiSchema(logoutResponseSchema),
         },
       },
     },
@@ -62,7 +62,7 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
         description: "Get the currently authenticated user's information",
         security: [{ bearerAuth: [] }],
         response: {
-          200: zodToJsonSchema(userInfoSchema),
+          200: toOpenApiSchema(userInfoSchema),
         },
       },
     },
@@ -79,7 +79,7 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
         summary: "Change password",
         description: "Change the current user's password",
         security: [{ bearerAuth: [] }],
-        body: zodToJsonSchema(changePasswordSchema),
+        body: toOpenApiSchema(changePasswordSchema),
         response: {
           200: {
             type: "object",

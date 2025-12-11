@@ -10,11 +10,10 @@ import { SessionContextSchema } from "../../services/context/types.js";
 export type CredentialsOptions = z.infer<typeof SessionCredentials>;
 export const SessionCredentials = z
   .object({
-    autoSubmit: z.union([z.boolean(), z.never()]),
-    blurFields: z.union([z.boolean(), z.never()]),
-    exactOrigin: z.union([z.boolean(), z.never()]),
+    autoSubmit: z.boolean().optional(),
+    blurFields: z.boolean().optional(),
+    exactOrigin: z.boolean().optional(),
   })
-  .partial()
   .optional()
   .describe("Configuration for session credentials");
 
@@ -76,13 +75,13 @@ const CreateSession = z.object({
     .optional()
     .describe("Dimensions to use for the session"),
   userPreferences: z
-    .record(z.string(), z.any())
+    .record(z.string(), z.unknown())
     .optional()
     .describe(
       "Chrome user preferences to customize browser behavior (e.g., font size, popup blocking, notification settings)",
     ),
   extra: z
-    .record(z.string(), z.any())
+    .record(z.string(), z.unknown())
     .optional()
     .describe("Extra metadata to help initialize the session"),
   credentials: SessionCredentials,
@@ -137,7 +136,7 @@ const ReleaseSession = SessionDetails.merge(
 );
 
 const RecordedEvents = z.object({
-  events: z.array(z.any()).describe("Events to emit"),
+  events: z.array(z.record(z.string(), z.unknown())).describe("Events to emit"),
 });
 
 const SessionStreamQuery = z.object({

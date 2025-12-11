@@ -86,7 +86,7 @@ export const handleLaunchBrowserSession = async (
       isSelenium,
       blockAds,
       optimizeBandwidth,
-      extra,
+      extra: extra as Record<string, Record<string, string>> | undefined,
       credentials,
       skipFingerprintInjection,
       userPreferences,
@@ -308,7 +308,7 @@ export const handleGetSessions = async (
         const result = await browserSessionRepository.findAll({
           limit,
           offset,
-          status: status === "live" ? undefined : status,
+          status,
         });
         dbSessions = result.sessions;
         dbTotal = result.total;
@@ -317,7 +317,7 @@ export const handleGetSessions = async (
         const result = await browserSessionRepository.findByProject(projectId, {
           limit,
           offset,
-          status: status === "live" ? undefined : status,
+          status,
         });
         dbSessions = result.sessions;
         dbTotal = result.total;
@@ -326,7 +326,7 @@ export const handleGetSessions = async (
         const result = await browserSessionRepository.findByUser(userId, {
           limit,
           offset,
-          status: status === "live" ? undefined : status,
+          status,
         });
         dbSessions = result.sessions;
         dbTotal = result.total;
@@ -577,7 +577,7 @@ export const handleGetProjectSessions = async (
       {
         limit,
         offset,
-        status: status === "live" ? undefined : status,
+        status,
       },
     );
 

@@ -1,5 +1,5 @@
 import { FastifyInstance } from "fastify";
-import { zodToJsonSchema } from "zod-to-json-schema";
+import { toOpenApiSchema } from "../../utils/schema.js";
 import {
   listProjectsHandler,
   listAllProjectsHandler,
@@ -35,9 +35,9 @@ export async function projectRoutes(fastify: FastifyInstance): Promise<void> {
         summary: "List projects",
         description: "Get all projects owned by the current user",
         security: [{ bearerAuth: [] }],
-        querystring: zodToJsonSchema(listProjectsQuerySchema),
+        querystring: toOpenApiSchema(listProjectsQuerySchema),
         response: {
-          200: zodToJsonSchema(projectListResponseSchema),
+          200: toOpenApiSchema(projectListResponseSchema),
         },
       },
     },
@@ -54,9 +54,9 @@ export async function projectRoutes(fastify: FastifyInstance): Promise<void> {
         summary: "Create project",
         description: "Create a new project",
         security: [{ bearerAuth: [] }],
-        body: zodToJsonSchema(createProjectSchema),
+        body: toOpenApiSchema(createProjectSchema),
         response: {
-          201: zodToJsonSchema(projectSchema),
+          201: toOpenApiSchema(projectSchema),
         },
       },
     },
@@ -81,7 +81,7 @@ export async function projectRoutes(fastify: FastifyInstance): Promise<void> {
           required: ["id"],
         },
         response: {
-          200: zodToJsonSchema(projectSchema),
+          200: toOpenApiSchema(projectSchema),
         },
       },
     },
@@ -105,9 +105,9 @@ export async function projectRoutes(fastify: FastifyInstance): Promise<void> {
           },
           required: ["id"],
         },
-        body: zodToJsonSchema(updateProjectSchema),
+        body: toOpenApiSchema(updateProjectSchema),
         response: {
-          200: zodToJsonSchema(projectSchema),
+          200: toOpenApiSchema(projectSchema),
         },
       },
     },
@@ -198,9 +198,9 @@ export async function adminProjectRoutes(fastify: FastifyInstance): Promise<void
         summary: "List all projects",
         description: "Get all projects across all users (admin only)",
         security: [{ bearerAuth: [] }],
-        querystring: zodToJsonSchema(listProjectsQuerySchema),
+        querystring: toOpenApiSchema(listProjectsQuerySchema),
         response: {
-          200: zodToJsonSchema(adminProjectListResponseSchema),
+          200: toOpenApiSchema(adminProjectListResponseSchema),
         },
       },
     },
