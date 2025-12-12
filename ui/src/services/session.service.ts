@@ -9,6 +9,40 @@ import type {
 
 const API_URL = env.VITE_API_URL;
 
+// User browser session resource info
+export interface UserBrowserSessionResource {
+  sessionId: string;
+  sessionName: string | null;
+  projectId: string | null;
+  projectName: string | null;
+  pid: number | null;
+  cpu: number;
+  memory: number;
+  memoryFormatted: string;
+  processCount: number;
+  createdAt: string;
+  duration: number;
+}
+
+// User stats response
+export interface UserStats {
+  sessions: {
+    active: number;
+    total: number;
+  };
+  quota: {
+    used: number;
+    max: number;
+  };
+  browserSessions: UserBrowserSessionResource[];
+  browserResourceSummary: {
+    totalCpu: number;
+    totalMemory: number;
+    totalMemoryFormatted: string;
+    totalProcesses: number;
+  };
+}
+
 class SessionService {
   private async request<T>(
     endpoint: string,
@@ -60,6 +94,11 @@ class SessionService {
     return this.request<Session & { success: boolean }>(`/v1/sessions/${id}/release`, {
       method: "POST",
     });
+  }
+
+  // Get user's session stats and browser resource info
+  async getUserStats(): Promise<UserStats> {
+    return this.request<UserStats>("/v1/sessions/stats");
   }
 
   formatDuration(ms: number): string {

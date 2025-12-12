@@ -328,11 +328,15 @@ export class SessionService {
       // Update session with browser details
       const browser = sessionBrowser.getBrowser();
 
+      // Get the actual CDP WebSocket endpoint from the browser instance
+      const cdpWsEndpoint = sessionBrowser.getWsEndpoint();
+
       Object.assign(session, {
-        websocketUrl: getBaseUrl("ws"),
+        websocketUrl: getUrl("v1/sessions/cast") + `?sessionId=${newSessionId}`,
         debugUrl: getUrl("v1/sessions/debug") + `?sessionId=${newSessionId}`,
         debuggerUrl: getUrl("v1/devtools/inspector.html") + `?sessionId=${newSessionId}`,
         sessionViewerUrl: getUrl("ui/sessions") + `/${newSessionId}`,
+        cdpWsEndpoint, // Actual Chrome DevTools Protocol WebSocket endpoint
         userAgent: this.cdpService.getUserAgent() || session.userAgent,
         dimensions: finalDimensions,
       });

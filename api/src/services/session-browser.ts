@@ -129,6 +129,20 @@ export class SessionBrowser {
     return this.browser;
   }
 
+  /**
+   * Get the browser process PID
+   */
+  getPid(): number | undefined {
+    return this.browser?.process()?.pid;
+  }
+
+  /**
+   * Get the browser WebSocket endpoint URL (for CDP connections)
+   */
+  getWsEndpoint(): string | undefined {
+    return this.browser?.wsEndpoint();
+  }
+
   isRunning(): boolean {
     return this.browser !== null && this.browser.connected;
   }

@@ -8,6 +8,7 @@ import {
   handleGetSessionStream,
   handleGetSessionLiveDetails,
   handleGetProjectSessions,
+  handleGetUserStats,
 } from "./sessions.controller.js";
 import { handleScrape, handleScreenshot, handlePDF } from "../actions/actions.controller.js";
 import { $ref } from "../../plugins/schemas.js";
@@ -21,7 +22,7 @@ import {
   SessionListRequest,
 } from "./sessions.schema.js";
 import { BrowserEventType } from "../../types/enums.js";
-import { optionalAuth } from "../../plugins/auth.js";
+import { optionalAuth, requireAuth } from "../../plugins/auth.js";
 
 async function routes(server: FastifyInstance) {
   server.get(
@@ -94,6 +95,24 @@ async function routes(server: FastifyInstance) {
     async (request: FastifyRequest, reply: FastifyReply) => {
       const metrics = await server.sessionService.getMetrics();
       return reply.send(metrics);
+    },
+  );
+
+  // User stats endpoint - returns current user's session and browser resource info
+  server.get(
+    "/sessions/stats",
+    {
+      preHandler: [requireAuth],
+      schema: {
+        operationId: "get_user_stats",
+        description: "Get current user's session statistics and browser resource usage",
+        tags: ["Sessions"],
+        summary: "Get user session stats",
+        security: [{ bearerAuth: [] }],
+      },
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      return handleGetUserStats(server, request, reply);
     },
   );
 

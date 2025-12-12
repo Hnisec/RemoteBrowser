@@ -10,64 +10,116 @@ import {
   FolderKanban,
   Clock,
   Activity,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { sessionService } from "@/services/session.service";
 import { LoadingSpinner } from "@/components/icons/LoadingSpinner";
 import { Input } from "@/components/ui/input";
 import type { Session } from "@/types/session";
 
+const PAGE_SIZE = 10;
+const AUTO_REFRESH_INTERVAL = 30 * 1000; // 30 seconds
+
 export function AdminSessionListPage() {
   const navigate = useNavigate();
   const [sessions, setSessions] = useState<Session[]>([]);
-  const [filteredSessions, setFilteredSessions] = useState<Session[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [currentPage, setCurrentPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [releasingSession, setReleasingSession] = useState<string | null>(null);
   const [confirmRelease, setConfirmRelease] = useState<{ id: string; name: string | null } | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
-  const loadData = useCallback(async () => {
+  // Stats from all sessions
+  const [allSessionsStats, setAllSessionsStats] = useState<{
+    total: number;
+    live: number;
+    idle: number;
+    released: number;
+    failed: number;
+  } | null>(null);
+
+  // Load stats
+  const loadStats = useCallback(async () => {
     try {
-      setIsLoading(true);
-      setError(null);
       const result = await sessionService.getSessions({
         limit: 100,
         viewAll: true,
+      });
+      setAllSessionsStats({
+        total: result.total || result.sessions.length,
+        live: result.sessions.filter((s) => s.status === "live").length,
+        idle: result.sessions.filter((s) => s.status === "idle").length,
+        released: result.sessions.filter((s) => s.status === "released").length,
+        failed: result.sessions.filter((s) => s.status === "failed").length,
+      });
+    } catch {
+      // Ignore stats loading error
+    }
+  }, []);
+
+  const loadData = useCallback(async (showLoading = true) => {
+    try {
+      if (showLoading) {
+        setIsLoading(true);
+      }
+      setError(null);
+      const result = await sessionService.getSessions({
+        limit: PAGE_SIZE,
+        offset: (currentPage - 1) * PAGE_SIZE,
+        viewAll: true,
         status: statusFilter !== "all" ? statusFilter as any : undefined,
       });
+
       setSessions(result.sessions);
-      setFilteredSessions(result.sessions);
       setTotal(result.total || result.sessions.length);
+      setLastUpdated(new Date());
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载会话列表失败");
     } finally {
       setIsLoading(false);
     }
-  }, [statusFilter]);
+  }, [currentPage, statusFilter]);
 
+  // Initial load
   useEffect(() => {
     loadData();
-  }, [loadData]);
+    loadStats();
+  }, [loadData, loadStats]);
 
-  // Filter sessions based on search query
+  // Auto refresh every 10 seconds
   useEffect(() => {
-    if (!searchQuery.trim()) {
-      setFilteredSessions(sessions);
-    } else {
-      const query = searchQuery.toLowerCase();
-      const filtered = sessions.filter(
-        (session) =>
+    const interval = setInterval(() => {
+      loadData(false); // Don't show loading spinner for auto refresh
+      loadStats();
+    }, AUTO_REFRESH_INTERVAL);
+    return () => clearInterval(interval);
+  }, [loadData, loadStats]);
+
+  // Reset to first page when status filter changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [statusFilter]);
+
+  // Client-side search filter
+  const filteredSessions = searchQuery.trim()
+    ? sessions.filter((session) => {
+        const query = searchQuery.toLowerCase();
+        return (
           session.id.toLowerCase().includes(query) ||
           session.name?.toLowerCase().includes(query) ||
           session.userName?.toLowerCase().includes(query) ||
           session.projectName?.toLowerCase().includes(query) ||
           session.targetUrl?.toLowerCase().includes(query)
-      );
-      setFilteredSessions(filtered);
-    }
-  }, [searchQuery, sessions]);
+        );
+      })
+    : sessions;
+
+  const totalPages = Math.ceil(total / PAGE_SIZE);
 
   const handleReleaseSession = async (sessionId: string) => {
     try {
@@ -92,13 +144,16 @@ export function AdminSessionListPage() {
     });
   };
 
-  // Calculate stats
-  const stats = {
-    total: sessions.length,
-    live: sessions.filter((s) => s.status === "live").length,
-    idle: sessions.filter((s) => s.status === "idle").length,
-    released: sessions.filter((s) => s.status === "released").length,
-    failed: sessions.filter((s) => s.status === "failed").length,
+  const handlePrevPage = () => {
+    if (currentPage > 1) {
+      setCurrentPage(currentPage - 1);
+    }
+  };
+
+  const handleNextPage = () => {
+    if (currentPage < totalPages) {
+      setCurrentPage(currentPage + 1);
+    }
   };
 
   if (isLoading && sessions.length === 0) {
@@ -120,29 +175,35 @@ export function AdminSessionListPage() {
         {/* Header Card */}
         <div className="flex justify-between items-center mb-8 p-5 bg-white rounded-lg shadow-sm">
           <div>
-            <h1 className="text-2xl font-bold text-gray-800 mb-4">
+            <h1 className="text-2xl font-bold text-gray-800 mb-2">
               <Monitor className="inline-block mr-2 h-6 w-6" />
               会话监控
             </h1>
+            {lastUpdated && (
+              <p className="text-sm text-gray-500 mb-4">
+                上次更新: {lastUpdated.toLocaleTimeString("zh-CN")}
+                <span className="ml-2 text-xs text-gray-400">(每30秒自动刷新)</span>
+              </p>
+            )}
             <div className="flex gap-6">
               <div className="text-center">
-                <div className="text-3xl font-bold text-gray-800">{stats.total}</div>
+                <div className="text-3xl font-bold text-gray-800">{allSessionsStats?.total ?? total}</div>
                 <div className="text-sm text-gray-500 mt-1">总会话</div>
               </div>
               <div className="text-center">
-                <div className="text-3xl font-bold text-green-500">{stats.live}</div>
+                <div className="text-3xl font-bold text-green-500">{allSessionsStats?.live ?? "-"}</div>
                 <div className="text-sm text-gray-500 mt-1">运行中</div>
               </div>
               <div className="text-center">
-                <div className="text-3xl font-bold text-yellow-500">{stats.idle}</div>
+                <div className="text-3xl font-bold text-yellow-500">{allSessionsStats?.idle ?? "-"}</div>
                 <div className="text-sm text-gray-500 mt-1">空闲</div>
               </div>
               <div className="text-center">
-                <div className="text-3xl font-bold text-gray-400">{stats.released}</div>
+                <div className="text-3xl font-bold text-gray-400">{allSessionsStats?.released ?? "-"}</div>
                 <div className="text-sm text-gray-500 mt-1">已释放</div>
               </div>
               <div className="text-center">
-                <div className="text-3xl font-bold text-red-500">{stats.failed}</div>
+                <div className="text-3xl font-bold text-red-500">{allSessionsStats?.failed ?? "-"}</div>
                 <div className="text-sm text-gray-500 mt-1">失败</div>
               </div>
             </div>
@@ -150,9 +211,10 @@ export function AdminSessionListPage() {
           <div className="flex gap-3">
             <button
               onClick={() => loadData()}
-              className="border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-3 rounded-md font-medium transition-colors flex items-center gap-2"
+              disabled={isLoading}
+              className="border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-3 rounded-md font-medium transition-colors flex items-center gap-2 disabled:opacity-50"
             >
-              <RefreshCw className="h-4 w-4" />
+              <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
               刷新
             </button>
           </div>
@@ -312,11 +374,32 @@ export function AdminSessionListPage() {
                 ))}
               </tbody>
             </table>
-            {total > filteredSessions.length && (
-              <div className="px-4 py-3 border-t border-gray-200 text-sm text-gray-500 text-center">
-                显示 {filteredSessions.length} / {total} 个会话
+
+            {/* Pagination */}
+            <div className="px-4 py-3 border-t border-gray-200 flex items-center justify-between">
+              <div className="text-sm text-gray-500">
+                显示 {(currentPage - 1) * PAGE_SIZE + 1} - {Math.min(currentPage * PAGE_SIZE, total)} / {total} 个会话
               </div>
-            )}
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handlePrevPage}
+                  disabled={currentPage === 1}
+                  className="p-2 border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <span className="text-sm text-gray-600 px-3">
+                  第 {currentPage} / {totalPages || 1} 页
+                </span>
+                <button
+                  onClick={handleNextPage}
+                  disabled={currentPage === totalPages || totalPages === 0}
+                  className="p-2 border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
           </div>
         )}
 

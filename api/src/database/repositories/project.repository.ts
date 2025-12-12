@@ -77,9 +77,23 @@ export class ProjectRepository {
   async findAll(options?: {
     limit?: number;
     offset?: number;
+    search?: string;
   }): Promise<{ projects: ProjectWithOwner[]; total: number }> {
+    // Build WHERE clause for search
+    let whereClause = "";
+    const searchParams: unknown[] = [];
+    if (options?.search) {
+      whereClause = `WHERE p.name ILIKE $1 OR p.description ILIKE $1 OR u.username ILIKE $1`;
+      searchParams.push(`%${options.search}%`);
+    }
+
     // Get total count
-    const countResult = await query<{ count: string }>("SELECT COUNT(*) as count FROM projects");
+    const countQuery = `
+      SELECT COUNT(*) as count FROM projects p
+      JOIN users u ON p.owner_id = u.id
+      ${whereClause}
+    `;
+    const countResult = await query<{ count: string }>(countQuery, searchParams);
     const total = parseInt(countResult.rows[0].count, 10);
 
     // Get paginated results
@@ -87,10 +101,11 @@ export class ProjectRepository {
       SELECT p.*, u.username as owner_username
       FROM projects p
       JOIN users u ON p.owner_id = u.id
+      ${whereClause}
       ORDER BY p.created_at DESC
     `;
-    const params: unknown[] = [];
-    let paramIndex = 1;
+    const params = [...searchParams];
+    let paramIndex = searchParams.length + 1;
 
     if (options?.limit) {
       queryText += ` LIMIT $${paramIndex++}`;

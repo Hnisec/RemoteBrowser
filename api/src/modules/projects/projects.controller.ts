@@ -71,13 +71,15 @@ export async function listAllProjectsHandler(
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<AdminProjectListResponse> {
-  const query = request.query as { limit?: number; offset?: number };
+  const query = request.query as { limit?: number; offset?: number; search?: string };
   const limit = query.limit ?? 20;
   const offset = query.offset ?? 0;
+  const search = query.search;
 
   const { projects, total } = await projectRepository.findAll({
     limit,
     offset,
+    search,
   });
 
   return {

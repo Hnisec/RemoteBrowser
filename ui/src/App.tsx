@@ -33,6 +33,7 @@ import {
   AdminSessionListPage,
   AdminDashboardPage,
   AdminAuditLogListPage,
+  AdminBrowserSessionListPage,
 } from "@/pages/admin";
 
 // Layouts
@@ -152,6 +153,14 @@ function App() {
                   }
                 />
                 <Route
+                  path="/admin/browser-sessions"
+                  element={
+                    <AdminRoute>
+                      <AdminBrowserSessionListPage />
+                    </AdminRoute>
+                  }
+                />
+                <Route
                   path="/admin/audit-logs"
                   element={
                     <AdminRoute>
@@ -160,6 +169,9 @@ function App() {
                   }
                 />
               </Route>
+
+              {/* Catch-all route - redirect to login */}
+              <Route path="*" element={<Navigate to="/login" replace />} />
             </Routes>
           </AuthProvider>
         </ThemeProvider>

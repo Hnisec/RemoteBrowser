@@ -13,6 +13,150 @@ import { browserSessionRepository } from "../../database/repositories/browser-se
 import { projectRepository } from "../../database/repositories/project.repository.js";
 import { quotaService } from "../../services/quota.service.js";
 import { auditService } from "../../services/audit.service.js";
+import { getChromeProcessTree, aggregateProcessStats } from "../../utils/process-stats.js";
+
+/**
+ * Format bytes to human readable string
+ */
+function formatBytes(bytes: number): string {
+  if (bytes === 0) return "0 B";
+  const k = 1024;
+  const sizes = ["B", "KB", "MB", "GB"];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
+}
+
+/**
+ * Browser session resource info for user stats
+ */
+export interface UserBrowserSessionResource {
+  sessionId: string;
+  sessionName: string | null;
+  projectId: string | null;
+  projectName: string | null;
+  pid: number | null;
+  cpu: number;
+  memory: number;
+  memoryFormatted: string;
+  processCount: number;
+  createdAt: string;
+  duration: number;
+}
+
+/**
+ * User stats response
+ */
+export interface UserStats {
+  sessions: {
+    active: number;
+    total: number;
+  };
+  quota: {
+    used: number;
+    max: number;
+  };
+  browserSessions: UserBrowserSessionResource[];
+  browserResourceSummary: {
+    totalCpu: number;
+    totalMemory: number;
+    totalMemoryFormatted: string;
+    totalProcesses: number;
+  };
+}
+
+/**
+ * Get user statistics (for regular users)
+ * GET /v1/sessions/stats
+ */
+export const handleGetUserStats = async (
+  server: FastifyInstance,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<UserStats> => {
+  const userId = request.user?.userId;
+
+  if (!userId) {
+    throw Errors.tokenMissing();
+  }
+
+  // Get running sessions from memory that belong to this user
+  const runningSessions = await server.sessionService.getAllSessions();
+  const userRunningSessions = runningSessions.filter((s) => s.userId === userId);
+
+  // Get total sessions count from database
+  const { total: totalSessions } = await browserSessionRepository.findByUser(userId, { limit: 1 });
+
+  // Get quota info
+  const quotaConfig = quotaService.getQuotaConfig();
+
+  // Get browser session resource info
+  const browserSessions: UserBrowserSessionResource[] = [];
+  let totalBrowserCpu = 0;
+  let totalBrowserMemory = 0;
+  let totalBrowserProcesses = 0;
+
+  for (const session of userRunningSessions) {
+    const pid = session.sessionBrowser?.getPid();
+    let cpu = 0;
+    let memory = 0;
+    let processCount = 0;
+
+    if (pid) {
+      try {
+        const processes = await getChromeProcessTree(pid);
+        const aggregated = aggregateProcessStats(processes);
+        cpu = Math.round(aggregated.totalCpu * 10) / 10;
+        memory = aggregated.totalMemory;
+        processCount = aggregated.processCount;
+
+        totalBrowserCpu += cpu;
+        totalBrowserMemory += memory;
+        totalBrowserProcesses += processCount;
+      } catch {
+        // Process might have exited
+      }
+    }
+
+    // Get project name from database
+    let projectName: string | null = null;
+    if (session.projectId) {
+      const project = await projectRepository.findById(session.projectId);
+      projectName = project?.name || null;
+    }
+
+    browserSessions.push({
+      sessionId: session.id,
+      sessionName: session.name || null,
+      projectId: session.projectId || null,
+      projectName,
+      pid: pid || null,
+      cpu,
+      memory,
+      memoryFormatted: formatBytes(memory),
+      processCount,
+      createdAt: session.createdAt,
+      duration: Date.now() - new Date(session.createdAt).getTime(),
+    });
+  }
+
+  return {
+    sessions: {
+      active: userRunningSessions.length,
+      total: totalSessions,
+    },
+    quota: {
+      used: userRunningSessions.length,
+      max: quotaConfig.maxUserSessions,
+    },
+    browserSessions,
+    browserResourceSummary: {
+      totalCpu: Math.round(totalBrowserCpu * 10) / 10,
+      totalMemory: totalBrowserMemory,
+      totalMemoryFormatted: formatBytes(totalBrowserMemory),
+      totalProcesses: totalBrowserProcesses,
+    },
+  };
+};
 
 export const handleLaunchBrowserSession = async (
   server: FastifyInstance,
@@ -306,6 +450,42 @@ export const handleGetSessionDetails = async (
     // Get extended info from database
     const dbSession = await browserSessionRepository.findByIdWithDetails(sessionId);
 
+    // Get browser resource info if session is live
+    let browserResource: {
+      pid: number;
+      cpu: number;
+      memory: number;
+      memoryFormatted: string;
+      processCount: number;
+    } | null = null;
+    const isRunning = session.sessionBrowser?.isRunning();
+    server.log.debug({ sessionId, isRunning }, "Checking browser running status");
+
+    if (isRunning) {
+      const pid = session.sessionBrowser.getPid();
+      server.log.debug({ sessionId, pid }, "Got browser PID");
+
+      if (pid) {
+        try {
+          const processes = await getChromeProcessTree(pid);
+          const aggregated = aggregateProcessStats(processes);
+          server.log.debug(
+            { sessionId, pid, processCount: aggregated.processCount, cpu: aggregated.totalCpu },
+            "Got browser resource stats",
+          );
+          browserResource = {
+            pid,
+            cpu: Math.round(aggregated.totalCpu * 10) / 10,
+            memory: aggregated.totalMemory,
+            memoryFormatted: formatBytes(aggregated.totalMemory),
+            processCount: aggregated.processCount,
+          };
+        } catch (err) {
+          server.log.warn({ sessionId, pid, err }, "Failed to get process stats");
+        }
+      }
+    }
+
     // Return session details without non-serializable objects
     return reply.send({
       ...session,
@@ -317,6 +497,7 @@ export const handleGetSessionDetails = async (
       complete: undefined,
       userName: dbSession?.user_username,
       projectName: dbSession?.project_name,
+      browserResource,
     });
   } catch (error) {
     server.log.error({ sessionId, error }, "Error getting session details");
@@ -483,17 +664,17 @@ export const handleGetSessions = async (
         projectName: dbSession.project_name,
       }));
 
-    // Combine and sort by createdAt (newest first)
+    // Combine running sessions (always shown first) with database sessions
+    // Running sessions are prepended, then sorted by createdAt
     const allSessions = [...formattedRunningSessions, ...formattedDbSessions].sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
 
-    // Apply pagination to combined results
-    const paginatedSessions = allSessions.slice(offset, offset + limit);
+    // Total count: running sessions + database total (not just the page)
     const total = formattedRunningSessions.length + dbTotal;
 
     return reply.send({
-      sessions: paginatedSessions,
+      sessions: allSessions,
       total,
       limit,
       offset,

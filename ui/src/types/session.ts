@@ -1,3 +1,11 @@
+export interface BrowserResource {
+  pid: number;
+  cpu: number;
+  memory: number;
+  memoryFormatted: string;
+  processCount: number;
+}
+
 export interface Session {
   id: string;
   createdAt: string;
@@ -11,6 +19,7 @@ export interface Session {
   timeout: number;
   creditsUsed: number;
   websocketUrl: string;
+  cdpWsEndpoint?: string; // Chrome DevTools Protocol WebSocket endpoint for direct CDP connection
   debugUrl: string;
   debuggerUrl: string;
   sessionViewerUrl: string;
@@ -28,6 +37,8 @@ export interface Session {
   targetUrl?: string | null;
   userName?: string;
   projectName?: string | null;
+  // Browser resource info (for live sessions)
+  browserResource?: BrowserResource | null;
 }
 
 export interface SessionListResponse {

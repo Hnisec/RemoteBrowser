@@ -10,6 +10,7 @@ import fileStoragePlugin from "./plugins/file-storage.js";
 import requestLogger from "./plugins/request-logger.js";
 import openAPIPlugin from "./plugins/schemas.js";
 import seleniumPlugin from "./plugins/selenium.js";
+import { authenticationPlugin } from "./plugins/auth.js";
 import {
   actionsRoutes,
   cdpRoutes,
@@ -72,6 +73,7 @@ const steelBrowserPlugin: FastifyPluginAsync<SteelBrowserConfig> = async (fastif
   });
   await fastify.register(requestLogger);
   await fastify.register(openAPIPlugin);
+  await fastify.register(authenticationPlugin); // Authentication plugin for user activity tracking
   await fastify.register(fileStoragePlugin);
   await fastify.register(browserInstancePlugin);
   await fastify.register(seleniumPlugin);
@@ -105,8 +107,8 @@ const steelBrowserPlugin: FastifyPluginAsync<SteelBrowserConfig> = async (fastif
     const sessionId = request.query?.sessionId;
 
     if (!sessionId) {
-      // No sessionId - redirect to UI sessions page
-      return reply.redirect("/ui/sessions");
+      // No sessionId - redirect to UI login page
+      return reply.redirect("/ui/login");
     }
 
     // Build WebSocket URL using the same host and port as the HTTP request

@@ -7,55 +7,82 @@ import {
   ExternalLink,
   User,
   Star,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { projectService } from "@/services/project.service";
 import { LoadingSpinner } from "@/components/icons/LoadingSpinner";
 import { Input } from "@/components/ui/input";
 import type { AdminProject } from "@/types/project";
 
+const PAGE_SIZE = 10;
+
 export function AdminProjectListPage() {
   const navigate = useNavigate();
   const [projects, setProjects] = useState<AdminProject[]>([]);
-  const [filteredProjects, setFilteredProjects] = useState<AdminProject[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [total, setTotal] = useState(0);
+  const [currentPage, setCurrentPage] = useState(1);
+
+  // Stats from all projects (fetched once)
+  const [allProjectsStats, setAllProjectsStats] = useState<{
+    total: number;
+    defaultProjects: number;
+    customProjects: number;
+    uniqueOwners: number;
+  } | null>(null);
+
+  // Load stats on mount
+  useEffect(() => {
+    const loadStats = async () => {
+      try {
+        const result = await projectService.getAllProjects({ limit: 100 });
+        setAllProjectsStats({
+          total: result.total,
+          defaultProjects: result.projects.filter((p) => p.is_default).length,
+          customProjects: result.projects.filter((p) => !p.is_default).length,
+          uniqueOwners: new Set(result.projects.map((p) => p.owner_id)).size,
+        });
+      } catch {
+        // Ignore stats loading error
+      }
+    };
+    loadStats();
+  }, []);
+
+  // Debounce search input
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+      setCurrentPage(1); // Reset to first page when search changes
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   const loadData = useCallback(async () => {
     try {
       setIsLoading(true);
       setError(null);
-      const result = await projectService.getAllProjects({ limit: 100 });
+      const result = await projectService.getAllProjects({
+        limit: PAGE_SIZE,
+        offset: (currentPage - 1) * PAGE_SIZE,
+        search: debouncedSearch || undefined,
+      });
       setProjects(result.projects);
-      setFilteredProjects(result.projects);
       setTotal(result.total);
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载项目列表失败");
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [currentPage, debouncedSearch]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
-
-  // Filter projects based on search query
-  useEffect(() => {
-    if (!searchQuery.trim()) {
-      setFilteredProjects(projects);
-    } else {
-      const query = searchQuery.toLowerCase();
-      const filtered = projects.filter(
-        (project) =>
-          project.name.toLowerCase().includes(query) ||
-          project.owner_username.toLowerCase().includes(query) ||
-          project.description?.toLowerCase().includes(query)
-      );
-      setFilteredProjects(filtered);
-    }
-  }, [searchQuery, projects]);
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleString("zh-CN", {
@@ -67,15 +94,21 @@ export function AdminProjectListPage() {
     });
   };
 
-  // Calculate stats
-  const stats = {
-    total: projects.length,
-    defaultProjects: projects.filter((p) => p.is_default).length,
-    customProjects: projects.filter((p) => !p.is_default).length,
-    uniqueOwners: new Set(projects.map((p) => p.owner_id)).size,
+  const totalPages = Math.ceil(total / PAGE_SIZE);
+
+  const handlePrevPage = () => {
+    if (currentPage > 1) {
+      setCurrentPage(currentPage - 1);
+    }
   };
 
-  if (isLoading && projects.length === 0) {
+  const handleNextPage = () => {
+    if (currentPage < totalPages) {
+      setCurrentPage(currentPage + 1);
+    }
+  };
+
+  if (isLoading && projects.length === 0 && currentPage === 1) {
     return (
       <div className="min-h-screen bg-[#f5f5f5] p-5">
         <div className="max-w-6xl mx-auto">
@@ -100,19 +133,27 @@ export function AdminProjectListPage() {
             </h1>
             <div className="flex gap-8">
               <div className="text-center">
-                <div className="text-3xl font-bold text-[#4CAF50]">{stats.total}</div>
+                <div className="text-3xl font-bold text-[#4CAF50]">
+                  {allProjectsStats?.total ?? total}
+                </div>
                 <div className="text-sm text-gray-500 mt-1">项目总数</div>
               </div>
               <div className="text-center">
-                <div className="text-3xl font-bold text-[#FF9800]">{stats.defaultProjects}</div>
+                <div className="text-3xl font-bold text-[#FF9800]">
+                  {allProjectsStats?.defaultProjects ?? "-"}
+                </div>
                 <div className="text-sm text-gray-500 mt-1">默认项目</div>
               </div>
               <div className="text-center">
-                <div className="text-3xl font-bold text-[#2196F3]">{stats.customProjects}</div>
+                <div className="text-3xl font-bold text-[#2196F3]">
+                  {allProjectsStats?.customProjects ?? "-"}
+                </div>
                 <div className="text-sm text-gray-500 mt-1">自定义项目</div>
               </div>
               <div className="text-center">
-                <div className="text-3xl font-bold text-gray-600">{stats.uniqueOwners}</div>
+                <div className="text-3xl font-bold text-gray-600">
+                  {allProjectsStats?.uniqueOwners ?? "-"}
+                </div>
                 <div className="text-sm text-gray-500 mt-1">项目拥有者</div>
               </div>
             </div>
@@ -120,9 +161,10 @@ export function AdminProjectListPage() {
           <div className="flex gap-3">
             <button
               onClick={() => loadData()}
-              className="border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-3 rounded-md font-medium transition-colors flex items-center gap-2"
+              disabled={isLoading}
+              className="border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-3 rounded-md font-medium transition-colors flex items-center gap-2 disabled:opacity-50"
             >
-              <RefreshCw className="h-4 w-4" />
+              <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
               刷新
             </button>
           </div>
@@ -147,7 +189,7 @@ export function AdminProjectListPage() {
         )}
 
         {/* Projects Table or Empty State */}
-        {filteredProjects.length === 0 ? (
+        {projects.length === 0 ? (
           <div className="text-center py-16 bg-white rounded-lg shadow-sm">
             <div className="text-6xl mb-5">
               <FolderKanban className="h-16 w-16 mx-auto text-gray-300" />
@@ -182,7 +224,7 @@ export function AdminProjectListPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {filteredProjects.map((project) => (
+                {projects.map((project) => (
                   <tr
                     key={project.id}
                     className="hover:bg-gray-50 transition-colors"
@@ -232,11 +274,32 @@ export function AdminProjectListPage() {
                 ))}
               </tbody>
             </table>
-            {total > filteredProjects.length && (
-              <div className="px-4 py-3 border-t border-gray-200 text-sm text-gray-500 text-center">
-                显示 {filteredProjects.length} / {total} 个项目
+
+            {/* Pagination */}
+            <div className="px-4 py-3 border-t border-gray-200 flex items-center justify-between">
+              <div className="text-sm text-gray-500">
+                显示 {(currentPage - 1) * PAGE_SIZE + 1} - {Math.min(currentPage * PAGE_SIZE, total)} / {total} 个项目
               </div>
-            )}
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handlePrevPage}
+                  disabled={currentPage === 1}
+                  className="p-2 border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <span className="text-sm text-gray-600 px-3">
+                  第 {currentPage} / {totalPages} 页
+                </span>
+                <button
+                  onClick={handleNextPage}
+                  disabled={currentPage === totalPages}
+                  className="p-2 border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>

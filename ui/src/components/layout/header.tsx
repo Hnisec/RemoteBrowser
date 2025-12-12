@@ -61,6 +61,10 @@ const adminNavItems: NavItem[] = [
     href: "/admin/sessions",
   },
   {
+    label: "浏览器会话",
+    href: "/admin/browser-sessions",
+  },
+  {
     label: "审计日志",
     href: "/admin/audit-logs",
   },

@@ -18,12 +18,12 @@ export interface AuthOptions {
   excludePrefixes?: string[];
 }
 
-const defaultExcludePaths = ["/v1/auth/login", "/health", "/docs", "/reference"];
+const defaultExcludePaths = ["/v1/auth/login", "/"];
 
 const defaultExcludePrefixes = [
-  "/v1/sessions", // Keep existing session API compatible with API keys
-  "/v1/health",
-  "/scalar",
+  "/v1/health", // Health check endpoint
+  "/documentation", // API documentation UI (Scalar)
+  "/ui", // Frontend static files
 ];
 
 // Throttle activity updates to once per minute per user
