@@ -2,29 +2,13 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { Globe, LogIn } from "lucide-react";
 import { useAuth } from "@/contexts/auth-context";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { LoadingSpinner } from "@/components/icons/LoadingSpinner";
 
 const loginFormSchema = z.object({
-  username: z.string().min(1, "Username is required"),
-  password: z.string().min(1, "Password is required"),
+  username: z.string().min(1, "请输入用户名"),
+  password: z.string().min(1, "请输入密码"),
 });
 
 type LoginFormValues = z.infer<typeof loginFormSchema>;
@@ -49,96 +33,110 @@ export function LoginPage() {
     try {
       await login(values);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
+      setError(err instanceof Error ? err.message : "登录失败");
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="space-y-1 text-center">
-          <div className="flex justify-center mb-4">
-            <svg
-              width="48"
-              height="48"
-              viewBox="0 0 24 24"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              className="text-primary"
-            >
-              <path
-                d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"
-                fill="currentColor"
-              />
-            </svg>
+    <div className="min-h-screen bg-[#f5f5f5] flex items-center justify-center p-5">
+      <div className="w-full max-w-md">
+        {/* Logo & Title */}
+        <div className="text-center mb-8">
+          <div className="w-16 h-16 bg-[#4CAF50] rounded-full flex items-center justify-center mx-auto mb-4">
+            <Globe className="h-8 w-8 text-white" />
           </div>
-          <CardTitle className="text-2xl font-bold">Steel Browser</CardTitle>
-          <CardDescription>Sign in to your account to continue</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-              {error && (
-                <div className="p-3 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-md">
-                  {error}
-                </div>
+          <h1 className="text-2xl font-bold text-gray-800">Steel Browser</h1>
+          <p className="text-gray-500 mt-2">登录您的账户以继续</p>
+        </div>
+
+        {/* Login Form */}
+        <form
+          onSubmit={form.handleSubmit(onSubmit)}
+          className="bg-white rounded-lg shadow-sm p-6"
+        >
+          {error && (
+            <div className="bg-red-50 text-red-700 p-4 rounded-md mb-5">
+              {error}
+            </div>
+          )}
+
+          <div className="space-y-5">
+            {/* Username */}
+            <div>
+              <label
+                htmlFor="username"
+                className="block text-sm font-medium text-gray-700 mb-2"
+              >
+                用户名
+              </label>
+              <input
+                type="text"
+                id="username"
+                placeholder="请输入用户名"
+                autoComplete="username"
+                disabled={isSubmitting}
+                {...form.register("username")}
+                className="w-full px-4 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#4CAF50] focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
+              />
+              {form.formState.errors.username && (
+                <p className="text-xs text-red-500 mt-1">
+                  {form.formState.errors.username.message}
+                </p>
               )}
+            </div>
 
-              <FormField
-                control={form.control}
-                name="username"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Username</FormLabel>
-                    <FormControl>
-                      <Input
-                        placeholder="Enter your username"
-                        autoComplete="username"
-                        disabled={isSubmitting}
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
+            {/* Password */}
+            <div>
+              <label
+                htmlFor="password"
+                className="block text-sm font-medium text-gray-700 mb-2"
+              >
+                密码
+              </label>
+              <input
+                type="password"
+                id="password"
+                placeholder="请输入密码"
+                autoComplete="current-password"
+                disabled={isSubmitting}
+                {...form.register("password")}
+                className="w-full px-4 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#4CAF50] focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
               />
+              {form.formState.errors.password && (
+                <p className="text-xs text-red-500 mt-1">
+                  {form.formState.errors.password.message}
+                </p>
+              )}
+            </div>
+          </div>
 
-              <FormField
-                control={form.control}
-                name="password"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Password</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="password"
-                        placeholder="Enter your password"
-                        autoComplete="current-password"
-                        disabled={isSubmitting}
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+          {/* Submit Button */}
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="w-full mt-6 px-6 py-3 bg-[#4CAF50] hover:bg-[#45a049] text-white rounded-md font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          >
+            {isSubmitting ? (
+              <>
+                <LoadingSpinner className="h-5 w-5" />
+                登录中...
+              </>
+            ) : (
+              <>
+                <LogIn className="h-5 w-5" />
+                登录
+              </>
+            )}
+          </button>
+        </form>
 
-              <Button type="submit" className="w-full" disabled={isSubmitting}>
-                {isSubmitting ? (
-                  <>
-                    <LoadingSpinner className="mr-2 h-4 w-4" />
-                    Signing in...
-                  </>
-                ) : (
-                  "Sign in"
-                )}
-              </Button>
-            </form>
-          </Form>
-        </CardContent>
-      </Card>
+        {/* Footer */}
+        <p className="text-center text-sm text-gray-500 mt-6">
+          远程浏览器管理平台
+        </p>
+      </div>
     </div>
   );
 }

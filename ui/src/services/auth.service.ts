@@ -1,5 +1,5 @@
 import { env } from "@/env";
-import type { LoginRequest, LoginResponse, User } from "@/types/auth";
+import type { LoginRequest, LoginResponse, User, ChangePasswordRequest, UserProfile, UpdateEmailRequest } from "@/types/auth";
 
 const API_URL = env.VITE_API_URL;
 
@@ -129,6 +129,57 @@ class AuthService {
 
   getCachedToken(): string | null {
     return this.getToken();
+  }
+
+  async getProfile(): Promise<UserProfile> {
+    const response = await fetch(`${API_URL}/v1/auth/me`, {
+      headers: {
+        ...this.getAuthHeaders(),
+      },
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ message: "Failed to get profile" }));
+      throw new Error(error.message || "Failed to get profile");
+    }
+
+    return response.json();
+  }
+
+  async changePassword(data: ChangePasswordRequest): Promise<{ message: string }> {
+    const response = await fetch(`${API_URL}/v1/auth/change-password`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...this.getAuthHeaders(),
+      },
+      body: JSON.stringify(data),
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ message: "Failed to change password" }));
+      throw new Error(error.message || "Failed to change password");
+    }
+
+    return response.json();
+  }
+
+  async updateEmail(data: UpdateEmailRequest): Promise<{ message: string; email: string | null }> {
+    const response = await fetch(`${API_URL}/v1/auth/email`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        ...this.getAuthHeaders(),
+      },
+      body: JSON.stringify(data),
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ message: "Failed to update email" }));
+      throw new Error(error.message || "Failed to update email");
+    }
+
+    return response.json();
   }
 }
 

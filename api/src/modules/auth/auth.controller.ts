@@ -4,7 +4,7 @@ import { comparePassword } from "../../utils/password.js";
 import { generateToken } from "../../utils/jwt.js";
 import { Errors } from "../../utils/errors.js";
 import { env } from "../../env.js";
-import type { LoginInput, LoginResponse, UserInfo } from "./auth.schema.js";
+import type { LoginInput, LoginResponse, UserInfo, UpdateEmailInput } from "./auth.schema.js";
 
 /**
  * Handle user login
@@ -139,5 +139,35 @@ export async function changePasswordHandler(
 
   return {
     message: "Password changed successfully",
+  };
+}
+
+/**
+ * Update email
+ * PATCH /v1/auth/email
+ */
+export async function updateEmailHandler(
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<{ message: string; email: string | null }> {
+  if (!request.user) {
+    throw Errors.tokenMissing();
+  }
+
+  const body = request.body as UpdateEmailInput;
+  const email = body.email || null;
+
+  const user = await userRepository.findById(request.user.userId);
+
+  if (!user) {
+    throw Errors.userNotFound();
+  }
+
+  // Update email
+  await userRepository.update(user.id, { email: email || undefined });
+
+  return {
+    message: "Email updated successfully",
+    email,
   };
 }

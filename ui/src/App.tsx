@@ -22,12 +22,20 @@ import {
   SessionDetailPage,
   SessionViewPage,
 } from "@/pages/sessions";
+import {
+  ProfilePage,
+  PasswordChangePage,
+} from "@/pages/profile";
+import {
+  AdminUserListPage,
+  AdminUserFormPage,
+} from "@/pages/admin";
 
 // Layouts
 import { MainLayout } from "@/components/layout/main-layout";
 
 // Route Guards
-import { PrivateRoute, PublicRoute } from "@/components/auth/route-guards";
+import { PrivateRoute, PublicRoute, AdminRoute } from "@/components/auth/route-guards";
 
 client.setConfig({
   baseUrl: env.VITE_API_URL,
@@ -85,6 +93,36 @@ function App() {
                 <Route path="/projects/new" element={<ProjectFormPage />} />
                 <Route path="/projects/:id" element={<ProjectDetailPage />} />
                 <Route path="/projects/:id/edit" element={<ProjectFormPage />} />
+
+                {/* Profile */}
+                <Route path="/profile" element={<ProfilePage />} />
+                <Route path="/profile/password" element={<PasswordChangePage />} />
+
+                {/* Admin Routes */}
+                <Route
+                  path="/admin/users"
+                  element={
+                    <AdminRoute>
+                      <AdminUserListPage />
+                    </AdminRoute>
+                  }
+                />
+                <Route
+                  path="/admin/users/new"
+                  element={
+                    <AdminRoute>
+                      <AdminUserFormPage />
+                    </AdminRoute>
+                  }
+                />
+                <Route
+                  path="/admin/users/:id/edit"
+                  element={
+                    <AdminRoute>
+                      <AdminUserFormPage />
+                    </AdminRoute>
+                  }
+                />
               </Route>
             </Routes>
           </AuthProvider>

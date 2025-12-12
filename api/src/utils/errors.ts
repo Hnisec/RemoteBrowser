@@ -43,6 +43,9 @@ export enum ErrorCode {
   QUOTA_EXCEEDED = "QUOTA_EXCEEDED",
   DEFAULT_PROJECT_UNDELETABLE = "DEFAULT_PROJECT_UNDELETABLE",
   DEFAULT_PROJECT_UNEDITABLE = "DEFAULT_PROJECT_UNEDITABLE",
+  CANNOT_DISABLE_SELF = "CANNOT_DISABLE_SELF",
+  CANNOT_DEMOTE_SELF = "CANNOT_DEMOTE_SELF",
+  CANNOT_DELETE_SELF = "CANNOT_DELETE_SELF",
 
   // System errors
   BROWSER_LAUNCH_FAILED = "BROWSER_LAUNCH_FAILED",
@@ -167,6 +170,15 @@ export const Errors = {
 
   defaultProjectUneditable: () =>
     new AppError(ErrorCode.DEFAULT_PROJECT_UNEDITABLE, "Default project cannot be modified", 400),
+
+  cannotDisableSelf: () =>
+    new AppError(ErrorCode.CANNOT_DISABLE_SELF, "You cannot disable your own account", 400),
+
+  cannotDemoteSelf: () =>
+    new AppError(ErrorCode.CANNOT_DEMOTE_SELF, "You cannot demote yourself from admin", 400),
+
+  cannotDeleteSelf: () =>
+    new AppError(ErrorCode.CANNOT_DELETE_SELF, "You cannot delete your own account", 400),
 
   databaseError: (message?: string) =>
     new AppError(ErrorCode.DATABASE_ERROR, message || "Database operation failed", 500),

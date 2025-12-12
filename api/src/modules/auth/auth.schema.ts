@@ -49,3 +49,10 @@ export const logoutResponseSchema = z.object({
 });
 
 export type LogoutResponse = z.infer<typeof logoutResponseSchema>;
+
+// Update email request schema
+export const updateEmailSchema = z.object({
+  email: z.string().email("Invalid email format").optional().or(z.literal("")),
+});
+
+export type UpdateEmailInput = z.infer<typeof updateEmailSchema>;

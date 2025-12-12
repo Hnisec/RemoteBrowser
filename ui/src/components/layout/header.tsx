@@ -122,7 +122,7 @@ export function Header() {
                 <Link to="/profile">
                   <Button variant="ghost" size="sm" className="w-full justify-start gap-2">
                     <GearIcon className="h-4 w-4" />
-                    Settings
+                    个人中心
                   </Button>
                 </Link>
                 <Button
@@ -132,7 +132,7 @@ export function Header() {
                   onClick={logout}
                 >
                   <ExitIcon className="h-4 w-4" />
-                  Sign out
+                  退出登录
                 </Button>
               </div>
             </PopoverContent>

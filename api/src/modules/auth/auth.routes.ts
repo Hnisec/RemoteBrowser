@@ -5,6 +5,7 @@ import {
   logoutHandler,
   getMeHandler,
   changePasswordHandler,
+  updateEmailHandler,
 } from "./auth.controller.js";
 import {
   loginSchema,
@@ -12,6 +13,7 @@ import {
   userInfoSchema,
   logoutResponseSchema,
   changePasswordSchema,
+  updateEmailSchema,
 } from "./auth.schema.js";
 import { requireAuth } from "../../plugins/auth.js";
 
@@ -91,5 +93,30 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
       },
     },
     changePasswordHandler,
+  );
+
+  // PATCH /v1/auth/email - Update email
+  fastify.patch(
+    "/email",
+    {
+      preHandler: [requireAuth],
+      schema: {
+        tags: ["Authentication"],
+        summary: "Update email",
+        description: "Update the current user's email address",
+        security: [{ bearerAuth: [] }],
+        body: toOpenApiSchema(updateEmailSchema),
+        response: {
+          200: {
+            type: "object",
+            properties: {
+              message: { type: "string" },
+              email: { type: "string", nullable: true },
+            },
+          },
+        },
+      },
+    },
+    updateEmailHandler,
   );
 }
