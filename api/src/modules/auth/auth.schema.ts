@@ -31,6 +31,14 @@ export const userInfoSchema = z.object({
   is_active: z.boolean(),
   created_at: z.string(),
   last_login_at: z.string().nullable(),
+  quota: z
+    .object({
+      currentSessions: z.number(),
+      maxSessions: z.number(),
+      globalCurrentSessions: z.number(),
+      globalMaxSessions: z.number(),
+    })
+    .optional(),
 });
 
 export type UserInfo = z.infer<typeof userInfoSchema>;

@@ -41,6 +41,7 @@ export enum ErrorCode {
 
   // Business logic errors
   QUOTA_EXCEEDED = "QUOTA_EXCEEDED",
+  GLOBAL_QUOTA_EXCEEDED = "GLOBAL_QUOTA_EXCEEDED",
   DEFAULT_PROJECT_UNDELETABLE = "DEFAULT_PROJECT_UNDELETABLE",
   DEFAULT_PROJECT_UNEDITABLE = "DEFAULT_PROJECT_UNEDITABLE",
   CANNOT_DISABLE_SELF = "CANNOT_DISABLE_SELF",
@@ -161,6 +162,14 @@ export const Errors = {
     new AppError(
       ErrorCode.QUOTA_EXCEEDED,
       `Concurrent session limit reached (${current}/${limit})`,
+      429,
+      { current, limit },
+    ),
+
+  globalQuotaExceeded: (current: number, limit: number) =>
+    new AppError(
+      ErrorCode.GLOBAL_QUOTA_EXCEEDED,
+      `System session limit reached. Please try again later.`,
       429,
       { current, limit },
     ),

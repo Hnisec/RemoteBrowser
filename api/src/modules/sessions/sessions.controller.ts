@@ -11,6 +11,7 @@ import { CookieData } from "../../services/context/types.js";
 import { getUrl, getBaseUrl } from "../../utils/url.js";
 import { browserSessionRepository } from "../../database/repositories/browser-session.repository.js";
 import { projectRepository } from "../../database/repositories/project.repository.js";
+import { quotaService } from "../../services/quota.service.js";
 
 export const handleLaunchBrowserSession = async (
   server: FastifyInstance,
@@ -45,6 +46,21 @@ export const handleLaunchBrowserSession = async (
 
     // Get user from request (set by auth middleware if authenticated)
     const userId = request.user?.userId;
+
+    // Check quota if user is authenticated
+    if (userId) {
+      const quotaCheck = await quotaService.checkQuota(userId);
+      if (!quotaCheck.allowed) {
+        if (quotaCheck.reason === "global_quota_exceeded") {
+          throw Errors.globalQuotaExceeded(
+            quotaCheck.currentGlobalSessions,
+            quotaCheck.maxGlobalSessions,
+          );
+        } else {
+          throw Errors.quotaExceeded(quotaCheck.currentUserSessions, quotaCheck.maxUserSessions);
+        }
+      }
+    }
 
     // Determine project to use
     let resolvedProjectId = projectId;
@@ -108,6 +124,9 @@ export const handleLaunchBrowserSession = async (
         target_url: targetUrl,
         config: request.body,
       });
+
+      // Increment quota counter after successful session creation
+      await quotaService.incrementSession(userId);
     }
 
     // Add extended info to response
@@ -121,10 +140,14 @@ export const handleLaunchBrowserSession = async (
       name,
       targetUrl,
     };
-  } catch (e: unknown) {
-    server.log.error({ err: e }, "Failed lauching browser session");
+  } catch (e: any) {
+    // Don't log quota exceeded errors as ERROR level (they're expected business logic)
+    if (e.code !== "QUOTA_EXCEEDED" && e.code !== "GLOBAL_QUOTA_EXCEEDED") {
+      server.log.error({ err: e }, "Failed launching browser session");
+    }
     const error = getErrors(e);
-    return reply.code(500).send({ success: false, message: error });
+    const statusCode = e.statusCode || 500;
+    return reply.code(statusCode).send({ success: false, message: error, code: e.code });
   }
 };
 
@@ -178,6 +201,11 @@ export const handleExitBrowserSession = async (
         status: "released",
         ended_at: new Date(),
       });
+
+      // Decrement quota counter if session had an owner
+      if (dbSession.user_id) {
+        await quotaService.decrementSession(dbSession.user_id);
+      }
     }
 
     reply.send({
@@ -289,9 +317,12 @@ export const handleGetSessions = async (
   reply: FastifyReply,
 ) => {
   try {
-    const { limit = 20, offset = 0, status, projectId } = request.query || {};
+    const { limit = 20, offset = 0, status, projectId, viewAll = false } = request.query || {};
     const userId = request.user?.userId;
     const isAdmin = request.user?.role === "admin";
+
+    // Determine if admin wants to view all sessions
+    const showAllSessions = isAdmin && viewAll;
 
     // Get running sessions from memory
     const runningSessions = await server.sessionService.getAllSessions();
@@ -299,8 +330,8 @@ export const handleGetSessions = async (
 
     // Filter running sessions based on user permissions
     let filteredRunningSessions = runningSessions;
-    if (userId && !isAdmin) {
-      // Regular users only see their own sessions
+    if (userId && !showAllSessions) {
+      // Regular users (or admins viewing their own) only see their own sessions
       filteredRunningSessions = runningSessions.filter((s) => s.userId === userId);
     }
 
@@ -313,23 +344,41 @@ export const handleGetSessions = async (
       filteredRunningSessions = filteredRunningSessions.filter((s) => s.projectId === projectId);
     }
 
-    // Format running sessions
-    const formattedRunningSessions = filteredRunningSessions.map((session) => ({
-      ...session,
-      duration: new Date().getTime() - new Date(session.createdAt).getTime(),
-      sessionBrowser: undefined,
-      proxyServer: undefined,
-      completion: undefined,
-      complete: undefined,
-    }));
+    // Format running sessions - need to get userName/projectName from database
+    const formattedRunningSessions = await Promise.all(
+      filteredRunningSessions.map(async (session) => {
+        // Get extended info from database if session has an ID
+        let userName: string | undefined;
+        let projectName: string | undefined;
+
+        if (session.id) {
+          const dbSession = await browserSessionRepository.findByIdWithDetails(session.id);
+          if (dbSession) {
+            userName = dbSession.user_username || undefined;
+            projectName = dbSession.project_name || undefined;
+          }
+        }
+
+        return {
+          ...session,
+          duration: new Date().getTime() - new Date(session.createdAt).getTime(),
+          sessionBrowser: undefined,
+          proxyServer: undefined,
+          completion: undefined,
+          complete: undefined,
+          userName,
+          projectName,
+        };
+      }),
+    );
 
     // Get historical sessions from database if user is authenticated
     let dbSessions: any[] = [];
     let dbTotal = 0;
 
     if (userId) {
-      if (isAdmin && !projectId) {
-        // Admin sees all sessions
+      if (showAllSessions && !projectId) {
+        // Admin viewing all sessions
         const result = await browserSessionRepository.findAll({
           limit,
           offset,
@@ -347,7 +396,7 @@ export const handleGetSessions = async (
         dbSessions = result.sessions;
         dbTotal = result.total;
       } else {
-        // Regular user sees their own sessions
+        // User sees their own sessions (including admins when viewAll=false)
         const result = await browserSessionRepository.findByUser(userId, {
           limit,
           offset,
@@ -619,15 +668,32 @@ export const handleGetProjectSessions = async (
       filteredRunningSessions = filteredRunningSessions.filter((s) => s.status === "live");
     }
 
-    // Format running sessions
-    const formattedRunningSessions = filteredRunningSessions.map((session) => ({
-      ...session,
-      duration: new Date().getTime() - new Date(session.createdAt).getTime(),
-      sessionBrowser: undefined,
-      proxyServer: undefined,
-      completion: undefined,
-      complete: undefined,
-    }));
+    // Format running sessions - get userName/projectName from database
+    const formattedRunningSessions = await Promise.all(
+      filteredRunningSessions.map(async (session) => {
+        let userName: string | undefined;
+        let projectName: string | undefined;
+
+        if (session.id) {
+          const dbSession = await browserSessionRepository.findByIdWithDetails(session.id);
+          if (dbSession) {
+            userName = dbSession.user_username || undefined;
+            projectName = dbSession.project_name || undefined;
+          }
+        }
+
+        return {
+          ...session,
+          duration: new Date().getTime() - new Date(session.createdAt).getTime(),
+          sessionBrowser: undefined,
+          proxyServer: undefined,
+          completion: undefined,
+          complete: undefined,
+          userName,
+          projectName,
+        };
+      }),
+    );
 
     // Get historical sessions from database
     const { sessions: dbSessions, total: dbTotal } = await browserSessionRepository.findByProject(

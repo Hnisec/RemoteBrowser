@@ -124,6 +124,13 @@ const envSchema = z.object({
     .optional()
     .transform((val) => (val ? parseInt(val, 10) : 2))
     .default("2"),
+
+  // Global quota configuration (system-wide limit)
+  GLOBAL_MAX_CONCURRENT_SESSIONS: z
+    .string()
+    .optional()
+    .transform((val) => (val ? parseInt(val, 10) : 20))
+    .default("20"),
 });
 
 export const env = envSchema.parse(process.env);

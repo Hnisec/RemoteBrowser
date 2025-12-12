@@ -4,6 +4,7 @@ import { comparePassword } from "../../utils/password.js";
 import { generateToken } from "../../utils/jwt.js";
 import { Errors } from "../../utils/errors.js";
 import { env } from "../../env.js";
+import { quotaService } from "../../services/quota.service.js";
 import type { LoginInput, LoginResponse, UserInfo, UpdateEmailInput } from "./auth.schema.js";
 
 /**
@@ -95,6 +96,9 @@ export async function getMeHandler(
     throw Errors.accountDisabled();
   }
 
+  // Get quota info for the user
+  const quotaInfo = await quotaService.getQuotaInfo(request.user.userId);
+
   return {
     id: user.id,
     username: user.username,
@@ -103,6 +107,7 @@ export async function getMeHandler(
     is_active: user.is_active,
     created_at: user.created_at.toISOString(),
     last_login_at: user.last_login_at?.toISOString() || null,
+    quota: quotaInfo,
   };
 }
 

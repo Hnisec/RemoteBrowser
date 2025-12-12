@@ -188,6 +188,7 @@ const SessionListQuery = z.object({
   offset: z.coerce.number().int().min(0).optional().default(0),
   status: z.enum(["live", "released", "timeout", "error"]).optional(),
   projectId: z.string().uuid().optional(),
+  viewAll: z.coerce.boolean().optional().default(false), // Admin only: view all users' sessions
 });
 
 const MultipleSessions = z.object({

@@ -40,7 +40,7 @@ export function SessionListPage() {
 
   // Filters
   const [statusFilter, setStatusFilter] = useState<string>(
-    searchParams.get("status") || ""
+    searchParams.get("status") || "live"
   );
   const [projectFilter, setProjectFilter] = useState<string>(
     searchParams.get("projectId") || ""
