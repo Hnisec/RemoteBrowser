@@ -12,6 +12,7 @@ import { getUrl, getBaseUrl } from "../../utils/url.js";
 import { browserSessionRepository } from "../../database/repositories/browser-session.repository.js";
 import { projectRepository } from "../../database/repositories/project.repository.js";
 import { quotaService } from "../../services/quota.service.js";
+import { auditService } from "../../services/audit.service.js";
 
 export const handleLaunchBrowserSession = async (
   server: FastifyInstance,
@@ -127,6 +128,15 @@ export const handleLaunchBrowserSession = async (
 
       // Increment quota counter after successful session creation
       await quotaService.incrementSession(userId);
+
+      // Log audit event
+      await auditService.logSessionCreate(
+        userId,
+        sessionDetails.id,
+        name,
+        resolvedProjectId,
+        request,
+      );
     }
 
     // Add extended info to response
@@ -206,6 +216,9 @@ export const handleExitBrowserSession = async (
       if (dbSession.user_id) {
         await quotaService.decrementSession(dbSession.user_id);
       }
+
+      // Log audit event
+      await auditService.logSessionRelease(dbSession.user_id || userId, sessionDetails.id, request);
     }
 
     reply.send({

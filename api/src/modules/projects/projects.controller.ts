@@ -1,6 +1,7 @@
 import { FastifyRequest, FastifyReply } from "fastify";
 import { projectRepository } from "../../database/repositories/project.repository.js";
 import { Errors } from "../../utils/errors.js";
+import { auditService } from "../../services/audit.service.js";
 import type {
   ProjectResponse,
   ProjectListResponse,
@@ -107,6 +108,9 @@ export async function createProjectHandler(
     owner_id: request.user.userId,
   });
 
+  // Log audit event
+  await auditService.logProjectCreate(request.user.userId, project.id, project.name, request);
+
   reply.status(201);
   return toProjectResponse(project);
 }
@@ -180,6 +184,15 @@ export async function updateProjectHandler(
     throw Errors.projectNotFound(params.id);
   }
 
+  // Log audit event
+  await auditService.logProjectUpdate(
+    request.user.userId,
+    project.id,
+    project.name,
+    updateInput,
+    request,
+  );
+
   return toProjectResponse(project);
 }
 
@@ -215,6 +228,14 @@ export async function deleteProjectHandler(
   if (!deleted) {
     throw Errors.projectNotFound(params.id);
   }
+
+  // Log audit event
+  await auditService.logProjectDelete(
+    request.user.userId,
+    params.id,
+    existingProject.name,
+    request,
+  );
 
   return { message: "Project deleted successfully" };
 }

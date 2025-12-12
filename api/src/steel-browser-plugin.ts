@@ -21,6 +21,7 @@ import {
 import { authRoutes } from "./modules/auth/auth.routes.js";
 import { projectRoutes, adminProjectRoutes } from "./modules/projects/projects.routes.js";
 import { adminUserRoutes } from "./modules/users/users.routes.js";
+import { auditLogsRoutes } from "./modules/audit-logs/audit-logs.routes.js";
 import { fileURLToPath } from "node:url";
 import ejs from "ejs";
 import type { CDPService } from "./services/cdp/cdp.service.js";
@@ -84,6 +85,7 @@ const steelBrowserPlugin: FastifyPluginAsync<SteelBrowserConfig> = async (fastif
   await fastify.register(projectRoutes, { prefix: "/v1/projects" });
   await fastify.register(adminProjectRoutes, { prefix: "/v1/admin/projects" });
   await fastify.register(adminUserRoutes, { prefix: "/v1/admin/users" });
+  await fastify.register(auditLogsRoutes, { prefix: "/v1/admin/audit-logs" });
   await fastify.register(actionsRoutes, { prefix: "/v1" });
   await fastify.register(sessionsRoutes, { prefix: "/v1" });
   await fastify.register(cdpRoutes, { prefix: "/v1" });

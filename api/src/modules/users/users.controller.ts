@@ -3,6 +3,7 @@ import { userRepository } from "../../database/repositories/user.repository.js";
 import { projectRepository } from "../../database/repositories/project.repository.js";
 import { toUserPublic } from "../../database/models/user.model.js";
 import { Errors } from "../../utils/errors.js";
+import { auditService } from "../../services/audit.service.js";
 import type { UserListQuery, CreateUserInput, UpdateUserInput } from "./users.schema.js";
 
 /**
@@ -74,6 +75,15 @@ export async function createUserHandler(
     is_default: true,
   });
 
+  // Log audit event
+  await auditService.logAdminUserCreate(
+    request.user!.userId,
+    user.id,
+    user.username,
+    user.role,
+    request,
+  );
+
   return reply.code(201).send(toUserPublic(user));
 }
 
@@ -102,6 +112,9 @@ export async function updateUserHandler(
   if (!user) {
     throw Errors.userNotFound();
   }
+
+  // Log audit event
+  await auditService.logAdminUserUpdate(request.user!.userId, id, user.username, updates, request);
 
   return reply.send(toUserPublic(user));
 }
@@ -152,6 +165,15 @@ export async function toggleUserStatusHandler(
   const updatedUser = await userRepository.update(id, {
     is_active: !user.is_active,
   });
+
+  // Log audit event
+  await auditService.logAdminUserToggleStatus(
+    request.user!.userId,
+    id,
+    user.username,
+    updatedUser!.is_active,
+    request,
+  );
 
   return reply.send({
     ...toUserPublic(updatedUser!),

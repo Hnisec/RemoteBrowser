@@ -5,6 +5,7 @@ import { generateToken } from "../../utils/jwt.js";
 import { Errors } from "../../utils/errors.js";
 import { env } from "../../env.js";
 import { quotaService } from "../../services/quota.service.js";
+import { auditService } from "../../services/audit.service.js";
 import type { LoginInput, LoginResponse, UserInfo, UpdateEmailInput } from "./auth.schema.js";
 
 /**
@@ -40,6 +41,9 @@ export async function loginHandler(
   // Update last login time
   await userRepository.updateLastLogin(user.id);
 
+  // Log audit event
+  await auditService.logLogin(user.id, user.username, request);
+
   // Generate JWT token
   const token = generateToken({
     userId: user.id,
@@ -67,6 +71,11 @@ export async function logoutHandler(
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<{ message: string }> {
+  // Log audit event
+  if (request.user) {
+    await auditService.logLogout(request.user.userId, request.user.username, request);
+  }
+
   // JWT is stateless, so we just return success
   // In the future, we could implement a token blacklist
   return {
@@ -142,6 +151,9 @@ export async function changePasswordHandler(
   // Update password
   await userRepository.update(user.id, { password: newPassword });
 
+  // Log audit event
+  await auditService.logPasswordChange(user.id, request);
+
   return {
     message: "Password changed successfully",
   };
@@ -170,6 +182,9 @@ export async function updateEmailHandler(
 
   // Update email
   await userRepository.update(user.id, { email: email || undefined });
+
+  // Log audit event
+  await auditService.logEmailUpdate(user.id, email, request);
 
   return {
     message: "Email updated successfully",

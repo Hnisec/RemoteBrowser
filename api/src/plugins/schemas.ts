@@ -14,6 +14,7 @@ import filesSchemas from "../modules/files/files.schema.js";
 import authSchemas from "../modules/auth/auth.schema.js";
 import projectsSchemas from "../modules/projects/projects.schema.js";
 import usersSchemas from "../modules/users/users.schema.js";
+import auditLogsSchemas from "../modules/audit-logs/audit-logs.schema.js";
 import { getBaseUrl } from "../utils/url.js";
 
 const SCHEMAS = {
@@ -26,6 +27,7 @@ const SCHEMAS = {
   ...authSchemas,
   ...projectsSchemas,
   ...usersSchemas,
+  ...auditLogsSchemas,
 };
 
 export const { schemas, $ref } = buildJsonSchemas(SCHEMAS);
@@ -57,6 +59,7 @@ const schemaPlugin: FastifyPluginAsync = async (fastify) => {
         { name: "Health", description: "Server health check endpoints" },
         { name: "Admin - Users", description: "User management (admin only)" },
         { name: "Admin - Projects", description: "Project oversight (admin only)" },
+        { name: "Admin - Audit Logs", description: "Audit trail and activity logs (admin only)" },
       ],
       servers: [
         {
