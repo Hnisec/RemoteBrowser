@@ -101,8 +101,8 @@ const steelBrowserPlugin: FastifyPluginAsync<SteelBrowserConfig> = async (fastif
     const sessionId = request.query?.sessionId;
 
     if (!sessionId) {
-      // No sessionId - redirect to session manager
-      return reply.redirect("/v1/sessions/manager");
+      // No sessionId - redirect to UI sessions page
+      return reply.redirect("/ui/sessions");
     }
 
     // Build WebSocket URL using the same host and port as the HTTP request

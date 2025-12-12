@@ -79,22 +79,26 @@ const startServer = async () => {
 
       server.log.info(`Received ${signal}, starting graceful shutdown...`);
 
-      try {
-        // Shutdown all sessions and their Chrome browsers
-        if (server.sessionService) {
-          server.log.info("Cleaning up all browser sessions...");
-          await server.sessionService.shutdown();
-        }
+      // Force exit after 10 seconds if graceful shutdown hangs
+      const forceExitTimeout = setTimeout(() => {
+        server.log.warn("Graceful shutdown timed out, forcing exit...");
+        process.exit(1);
+      }, 10000);
 
-        // Close database connection pool
+      try {
+        // Close database connection pool first
         server.log.info("Closing database connection pool...");
         await closePool();
 
-        // Close Fastify server
+        // Close Fastify server (this triggers onClose hooks which cleanup sessions and Redis)
+        server.log.info("Closing server...");
         await server.close();
+
+        clearTimeout(forceExitTimeout);
         server.log.info("Server closed successfully");
         process.exit(0);
       } catch (err) {
+        clearTimeout(forceExitTimeout);
         server.log.error(err, "Error during graceful shutdown");
         process.exit(1);
       }

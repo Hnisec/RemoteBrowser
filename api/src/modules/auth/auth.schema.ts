@@ -64,3 +64,22 @@ export const updateEmailSchema = z.object({
 });
 
 export type UpdateEmailInput = z.infer<typeof updateEmailSchema>;
+
+// Schema for OpenAPI docs
+const LoginRequest = loginSchema;
+const LoginResponse = loginResponseSchema;
+const UserInfoResponse = userInfoSchema;
+const ChangePasswordRequest = changePasswordSchema;
+const LogoutResponse = logoutResponseSchema;
+const UpdateEmailRequest = updateEmailSchema;
+
+export const authSchemas = {
+  LoginRequest,
+  LoginResponse,
+  UserInfoResponse,
+  ChangePasswordRequest,
+  LogoutResponse,
+  UpdateEmailRequest,
+};
+
+export default authSchemas;

@@ -40,30 +40,38 @@ export const updateUserSchema = z.object({
 
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
 
-// User response schema (for OpenAPI docs)
-export const userResponseSchema = {
-  type: "object",
-  properties: {
-    id: { type: "string", format: "uuid" },
-    username: { type: "string" },
-    email: { type: "string", nullable: true },
-    role: { type: "string", enum: ["user", "admin"] },
-    is_active: { type: "boolean" },
-    created_at: { type: "string", format: "date-time" },
-    updated_at: { type: "string", format: "date-time" },
-    last_login_at: { type: "string", format: "date-time", nullable: true },
-  },
+// User response schema (Zod version for OpenAPI)
+export const userSchema = z.object({
+  id: z.string().uuid(),
+  username: z.string(),
+  email: z.string().nullable(),
+  role: z.enum(["user", "admin"]),
+  is_active: z.boolean(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  last_login_at: z.string().nullable(),
+});
+
+export const usersListResponseSchema = z.object({
+  users: z.array(userSchema),
+  total: z.number(),
+  limit: z.number(),
+  offset: z.number(),
+});
+
+// Schema for OpenAPI docs
+const User = userSchema;
+const UserListQuery = userListQuerySchema;
+const CreateUser = createUserSchema;
+const UpdateUser = updateUserSchema;
+const UserListResponse = usersListResponseSchema;
+
+export const usersSchemas = {
+  User,
+  UserListQuery,
+  CreateUser,
+  UpdateUser,
+  UserListResponse,
 };
 
-export const userListResponseSchema = {
-  type: "object",
-  properties: {
-    users: {
-      type: "array",
-      items: userResponseSchema,
-    },
-    total: { type: "number" },
-    limit: { type: "number" },
-    offset: { type: "number" },
-  },
-};
+export default usersSchemas;

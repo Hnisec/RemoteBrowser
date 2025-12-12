@@ -20,32 +20,10 @@ import {
   SessionsPDFRequest,
   SessionListRequest,
 } from "./sessions.schema.js";
-import { BrowserEventType, EmitEvent } from "../../types/enums.js";
-import { readFile } from "fs/promises";
-import path from "path";
-import { fileURLToPath } from "url";
+import { BrowserEventType } from "../../types/enums.js";
 import { optionalAuth } from "../../plugins/auth.js";
 
 async function routes(server: FastifyInstance) {
-  // Session Manager Dashboard Route
-  server.get(
-    "/sessions/manager",
-    {
-      schema: {
-        operationId: "get_session_manager",
-        description: "Get session manager dashboard",
-        tags: ["Sessions"],
-        summary: "Session Manager Dashboard",
-      },
-    },
-    async (request: FastifyRequest, reply: FastifyReply) => {
-      const __filename = fileURLToPath(import.meta.url);
-      const __dirname = path.dirname(__filename);
-      const htmlPath = path.join(__dirname, "..", "..", "templates", "session-manager.html");
-      const html = await readFile(htmlPath, "utf-8");
-      return reply.type("text/html").send(html);
-    },
-  );
   server.get(
     "/health",
     {

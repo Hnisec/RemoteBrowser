@@ -11,6 +11,9 @@ import seleniumSchemas from "../modules/selenium/selenium.schema.js";
 import scalarTheme from "./scalar-theme.js";
 import { buildJsonSchemas } from "../utils/schema.js";
 import filesSchemas from "../modules/files/files.schema.js";
+import authSchemas from "../modules/auth/auth.schema.js";
+import projectsSchemas from "../modules/projects/projects.schema.js";
+import usersSchemas from "../modules/users/users.schema.js";
 import { getBaseUrl } from "../utils/url.js";
 
 const SCHEMAS = {
@@ -20,6 +23,9 @@ const SCHEMAS = {
   ...cdpSchemas,
   ...seleniumSchemas,
   ...filesSchemas,
+  ...authSchemas,
+  ...projectsSchemas,
+  ...usersSchemas,
 };
 
 export const { schemas, $ref } = buildJsonSchemas(SCHEMAS);
@@ -32,10 +38,26 @@ const schemaPlugin: FastifyPluginAsync = async (fastify) => {
   await fastify.register(fastifySwagger, {
     openapi: {
       info: {
-        title: "Steel Browser Instance API",
-        description: "Documentation for controlling a single instance of Steel Browser",
-        version: "0.0.1",
+        title: "Steel Browser API",
+        description:
+          "Steel Browser API documentation. Provides endpoints for user authentication, project management, browser session control, and administration.",
+        version: "1.0.0",
       },
+      tags: [
+        { name: "Authentication", description: "User login, logout, and profile management" },
+        { name: "Projects", description: "Project management for organizing browser sessions" },
+        { name: "Sessions", description: "Browser session lifecycle management" },
+        {
+          name: "Browser Actions",
+          description: "Browser automation actions (scrape, screenshot, PDF)",
+        },
+        { name: "CDP", description: "Chrome DevTools Protocol endpoints" },
+        { name: "Files", description: "File upload and download for sessions" },
+        { name: "Logs", description: "Session logging and instrumentation" },
+        { name: "Health", description: "Server health check endpoints" },
+        { name: "Admin - Users", description: "User management (admin only)" },
+        { name: "Admin - Projects", description: "Project oversight (admin only)" },
+      ],
       servers: [
         {
           url: getBaseUrl(),
@@ -49,6 +71,7 @@ const schemaPlugin: FastifyPluginAsync = async (fastify) => {
             type: "http",
             scheme: "bearer",
             bearerFormat: "JWT",
+            description: "JWT token obtained from /v1/auth/login",
           },
         },
       },

@@ -65,8 +65,11 @@ const browserSessionPlugin: FastifyPluginAsync = async (fastify, _options) => {
 
   // Register shutdown hook to clean up all sessions
   fastify.addHook("onClose", async () => {
+    fastify.log.info("[BrowserSessionPlugin] onClose hook triggered, cleaning up...");
     await sessionService.shutdown();
+    fastify.log.info("[BrowserSessionPlugin] Sessions cleaned up, disconnecting Redis...");
     await redisService.disconnect();
+    fastify.log.info("[BrowserSessionPlugin] Cleanup complete");
   });
 };
 

@@ -57,3 +57,24 @@ export type UpdateProjectInput = z.infer<typeof updateProjectSchema>;
 export type ListProjectsQuery = z.infer<typeof listProjectsQuerySchema>;
 export type ProjectListResponse = z.infer<typeof projectListResponseSchema>;
 export type AdminProjectListResponse = z.infer<typeof adminProjectListResponseSchema>;
+
+// Schema for OpenAPI docs
+const Project = projectSchema;
+const ProjectWithOwner = projectWithOwnerSchema;
+const CreateProject = createProjectSchema;
+const UpdateProject = updateProjectSchema;
+const ListProjectsQuery = listProjectsQuerySchema;
+const ProjectListResponse = projectListResponseSchema;
+const AdminProjectListResponse = adminProjectListResponseSchema;
+
+export const projectsSchemas = {
+  Project,
+  ProjectWithOwner,
+  CreateProject,
+  UpdateProject,
+  ListProjectsQuery,
+  ProjectListResponse,
+  AdminProjectListResponse,
+};
+
+export default projectsSchemas;

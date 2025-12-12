@@ -1,4 +1,5 @@
 import { FastifyInstance } from "fastify";
+import { z } from "zod";
 import { requireAdmin } from "../../plugins/auth.js";
 import { toOpenApiSchema } from "../../utils/schema.js";
 import {
@@ -14,8 +15,8 @@ import {
   userListQuerySchema,
   createUserSchema,
   updateUserSchema,
-  userResponseSchema,
-  userListResponseSchema,
+  userSchema,
+  usersListResponseSchema,
 } from "./users.schema.js";
 
 import type { UpdateUserInput } from "./users.schema.js";
@@ -59,7 +60,7 @@ export async function adminUserRoutes(fastify: FastifyInstance): Promise<void> {
         security: [{ bearerAuth: [] }],
         querystring: toOpenApiSchema(userListQuerySchema),
         response: {
-          200: userListResponseSchema,
+          200: toOpenApiSchema(usersListResponseSchema),
         },
       },
     },
@@ -83,7 +84,7 @@ export async function adminUserRoutes(fastify: FastifyInstance): Promise<void> {
           required: ["id"],
         },
         response: {
-          200: userResponseSchema,
+          200: toOpenApiSchema(userSchema),
         },
       },
     },
@@ -101,7 +102,7 @@ export async function adminUserRoutes(fastify: FastifyInstance): Promise<void> {
         security: [{ bearerAuth: [] }],
         body: toOpenApiSchema(createUserSchema),
         response: {
-          201: userResponseSchema,
+          201: toOpenApiSchema(userSchema),
         },
       },
     },
@@ -126,7 +127,7 @@ export async function adminUserRoutes(fastify: FastifyInstance): Promise<void> {
         },
         body: toOpenApiSchema(updateUserSchema),
         response: {
-          200: userResponseSchema,
+          200: toOpenApiSchema(userSchema),
         },
       },
     },
@@ -179,13 +180,11 @@ export async function adminUserRoutes(fastify: FastifyInstance): Promise<void> {
           required: ["id"],
         },
         response: {
-          200: {
-            type: "object",
-            properties: {
-              ...userResponseSchema.properties,
-              message: { type: "string" },
-            },
-          },
+          200: toOpenApiSchema(
+            userSchema.extend({
+              message: z.string(),
+            }),
+          ),
         },
       },
     },

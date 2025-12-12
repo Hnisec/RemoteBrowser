@@ -85,11 +85,26 @@ class RedisService {
    * Disconnect from Redis
    */
   async disconnect(): Promise<void> {
-    if (this.client) {
-      await this.client.quit();
-      this.client = null;
-      this.isConnected = false;
-      this.logger?.info("[RedisService] Disconnected from Redis");
+    if (this.client && this.isConnected) {
+      try {
+        // Use disconnect() instead of quit() as it's faster and doesn't wait for pending commands
+        // Add timeout to prevent hanging
+        const disconnectPromise = this.client.disconnect();
+        const timeoutPromise = new Promise<void>((_, reject) =>
+          setTimeout(() => reject(new Error("Redis disconnect timeout")), 3000),
+        );
+
+        await Promise.race([disconnectPromise, timeoutPromise]);
+        this.logger?.info("[RedisService] Disconnected from Redis");
+      } catch (error) {
+        this.logger?.warn(
+          { error },
+          "[RedisService] Error disconnecting from Redis, forcing close",
+        );
+      } finally {
+        this.client = null;
+        this.isConnected = false;
+      }
     }
   }
 }
