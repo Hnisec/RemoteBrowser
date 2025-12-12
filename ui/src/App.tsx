@@ -29,6 +29,10 @@ import {
 import {
   AdminUserListPage,
   AdminUserFormPage,
+  AdminProjectListPage,
+  AdminSessionListPage,
+  AdminDashboardPage,
+  AdminAuditLogListPage,
 } from "@/pages/admin";
 
 // Layouts
@@ -120,6 +124,38 @@ function App() {
                   element={
                     <AdminRoute>
                       <AdminUserFormPage />
+                    </AdminRoute>
+                  }
+                />
+                <Route
+                  path="/admin/dashboard"
+                  element={
+                    <AdminRoute>
+                      <AdminDashboardPage />
+                    </AdminRoute>
+                  }
+                />
+                <Route
+                  path="/admin/projects"
+                  element={
+                    <AdminRoute>
+                      <AdminProjectListPage />
+                    </AdminRoute>
+                  }
+                />
+                <Route
+                  path="/admin/sessions"
+                  element={
+                    <AdminRoute>
+                      <AdminSessionListPage />
+                    </AdminRoute>
+                  }
+                />
+                <Route
+                  path="/admin/audit-logs"
+                  element={
+                    <AdminRoute>
+                      <AdminAuditLogListPage />
                     </AdminRoute>
                   }
                 />

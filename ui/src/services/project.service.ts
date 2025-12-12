@@ -5,6 +5,7 @@ import type {
   ProjectListResponse,
   CreateProjectRequest,
   UpdateProjectRequest,
+  AdminProjectListResponse,
 } from "@/types/project";
 
 const API_URL = env.VITE_API_URL;
@@ -67,6 +68,21 @@ class ProjectService {
     await this.request(`/v1/projects/${id}`, {
       method: "DELETE",
     });
+  }
+
+  // Admin methods
+  async getAllProjects(params?: {
+    limit?: number;
+    offset?: number;
+  }): Promise<AdminProjectListResponse> {
+    const searchParams = new URLSearchParams();
+    if (params?.limit) searchParams.set("limit", String(params.limit));
+    if (params?.offset) searchParams.set("offset", String(params.offset));
+
+    const queryString = searchParams.toString();
+    const endpoint = `/v1/admin/projects${queryString ? `?${queryString}` : ""}`;
+
+    return this.request<AdminProjectListResponse>(endpoint);
   }
 }
 

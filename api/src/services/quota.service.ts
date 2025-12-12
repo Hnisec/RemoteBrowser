@@ -313,6 +313,16 @@ class QuotaService {
       this.logger?.error({ error }, "[QuotaService] Failed to sync from database");
     }
   }
+
+  /**
+   * Get quota configuration
+   */
+  getQuotaConfig(): { maxGlobalSessions: number; maxUserSessions: number } {
+    return {
+      maxGlobalSessions: env.GLOBAL_MAX_CONCURRENT_SESSIONS,
+      maxUserSessions: env.USER_MAX_CONCURRENT_SESSIONS,
+    };
+  }
 }
 
 // Export singleton instance

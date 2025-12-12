@@ -198,6 +198,11 @@ export class ProjectRepository {
     );
     return parseInt(result.rows[0].count, 10);
   }
+
+  async count(): Promise<number> {
+    const result = await query<{ count: string }>("SELECT COUNT(*) as count FROM projects");
+    return parseInt(result.rows[0].count, 10);
+  }
 }
 
 export const projectRepository = new ProjectRepository();

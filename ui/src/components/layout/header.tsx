@@ -6,6 +6,12 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import {
   PersonIcon,
@@ -13,6 +19,8 @@ import {
   GearIcon,
   DesktopIcon,
   LayersIcon,
+  DashboardIcon,
+  ChevronDownIcon,
 } from "@radix-ui/react-icons";
 
 interface NavItem {
@@ -37,10 +45,24 @@ const navItems: NavItem[] = [
 
 const adminNavItems: NavItem[] = [
   {
-    label: "Users",
+    label: "系统概览",
+    href: "/admin/dashboard",
+  },
+  {
+    label: "用户管理",
     href: "/admin/users",
-    icon: <PersonIcon className="h-4 w-4" />,
-    adminOnly: true,
+  },
+  {
+    label: "项目管理",
+    href: "/admin/projects",
+  },
+  {
+    label: "会话监控",
+    href: "/admin/sessions",
+  },
+  {
+    label: "审计日志",
+    href: "/admin/audit-logs",
   },
 ];
 
@@ -53,7 +75,7 @@ export function Header() {
   }
 
   const isAdmin = user?.role === "admin";
-  const allNavItems = isAdmin ? [...navItems, ...adminNavItems] : navItems;
+  const isAdminPage = location.pathname.startsWith("/admin");
 
   return (
     <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 text-foreground">
@@ -76,7 +98,7 @@ export function Header() {
         </div>
 
         <nav className="flex items-center gap-1 flex-1">
-          {allNavItems.map((item) => {
+          {navItems.map((item) => {
             const isActive = location.pathname.startsWith(item.href);
 
             return (
@@ -95,6 +117,41 @@ export function Header() {
               </Link>
             );
           })}
+
+          {/* Admin Dropdown Menu */}
+          {isAdmin && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant={isAdminPage ? "secondary" : "ghost"}
+                  size="sm"
+                  className={cn(
+                    "gap-1",
+                    isAdminPage && "bg-secondary",
+                  )}
+                >
+                  <DashboardIcon className="h-4 w-4" />
+                  Admin
+                  <ChevronDownIcon className="h-3 w-3" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-40">
+                {adminNavItems.map((item) => (
+                  <DropdownMenuItem key={item.href} asChild>
+                    <Link
+                      to={item.href}
+                      className={cn(
+                        "cursor-pointer",
+                        location.pathname === item.href && "bg-secondary"
+                      )}
+                    >
+                      {item.label}
+                    </Link>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </nav>
 
         <div className="flex items-center gap-2">

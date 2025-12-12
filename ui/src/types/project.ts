@@ -24,3 +24,15 @@ export interface UpdateProjectRequest {
   name?: string;
   description?: string;
 }
+
+// Admin types
+export interface AdminProject extends Project {
+  owner_username: string;
+}
+
+export interface AdminProjectListResponse {
+  projects: AdminProject[];
+  total: number;
+  limit: number;
+  offset: number;
+}
