@@ -50,7 +50,19 @@ function App() {
                 }
               />
 
-              {/* Protected Routes */}
+              {/* Full-screen Session View (outside MainLayout) */}
+              <Route
+                path="/sessions/:id/view"
+                element={
+                  <PrivateRoute>
+                    <SessionsProvider>
+                      <SessionViewPage />
+                    </SessionsProvider>
+                  </PrivateRoute>
+                }
+              />
+
+              {/* Protected Routes with MainLayout */}
               <Route
                 element={
                   <PrivateRoute>
@@ -67,7 +79,6 @@ function App() {
                 <Route path="/sessions" element={<SessionListPage />} />
                 <Route path="/sessions/new" element={<SessionFormPage />} />
                 <Route path="/sessions/:id" element={<SessionDetailPage />} />
-                <Route path="/sessions/:id/view" element={<SessionViewPage />} />
 
                 {/* Projects */}
                 <Route path="/projects" element={<ProjectListPage />} />

@@ -67,7 +67,16 @@ const startServer = async () => {
     await server.listen({ port: PORT, host: HOST });
 
     // Register graceful shutdown handlers to clean up Chrome processes
+    let isShuttingDown = false;
+
     const gracefulShutdown = async (signal: string) => {
+      // Prevent multiple shutdown attempts
+      if (isShuttingDown) {
+        server.log.info(`Already shutting down, ignoring ${signal}...`);
+        return;
+      }
+      isShuttingDown = true;
+
       server.log.info(`Received ${signal}, starting graceful shutdown...`);
 
       try {

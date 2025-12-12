@@ -359,6 +359,92 @@
               cursor: not-allowed;
           }
 
+          /* Custom modal dialog styles */
+          .modal-overlay {
+              display: none;
+              position: fixed;
+              top: 0;
+              left: 0;
+              right: 0;
+              bottom: 0;
+              background: rgba(0, 0, 0, 0.5);
+              z-index: 10000;
+              align-items: center;
+              justify-content: center;
+          }
+
+          .modal-overlay.active {
+              display: flex;
+          }
+
+          .modal-dialog {
+              background: var(--bg-primary);
+              border-radius: 8px;
+              padding: 24px;
+              max-width: 400px;
+              width: 90%;
+              box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+              border: 1px solid var(--border-color);
+          }
+
+          .modal-title {
+              font-size: 16px;
+              font-weight: 600;
+              color: var(--text-color);
+              margin-bottom: 12px;
+          }
+
+          .modal-message {
+              font-size: 14px;
+              color: var(--text-color);
+              margin-bottom: 24px;
+              line-height: 1.5;
+          }
+
+          .modal-buttons {
+              display: flex;
+              justify-content: flex-end;
+              gap: 12px;
+          }
+
+          .modal-btn {
+              padding: 8px 16px;
+              border-radius: 4px;
+              font-size: 14px;
+              font-weight: 500;
+              cursor: pointer;
+              border: none;
+              transition: background 0.2s;
+          }
+
+          .modal-btn-cancel {
+              background: var(--bg-secondary);
+              color: var(--text-color);
+              border: 1px solid var(--border-color);
+          }
+
+          .modal-btn-cancel:hover {
+              background: var(--tab-hover-bg);
+          }
+
+          .modal-btn-confirm {
+              background: #f44336;
+              color: white;
+          }
+
+          .modal-btn-confirm:hover {
+              background: #d32f2f;
+          }
+
+          .modal-btn-ok {
+              background: #2196F3;
+              color: white;
+          }
+
+          .modal-btn-ok:hover {
+              background: #1976D2;
+          }
+
           /* Main layout - split view */
           .main-layout {
               display: flex;
@@ -664,6 +750,17 @@
     </style>
 </head>
 <body>
+    <!-- Custom Modal Dialog -->
+    <div class="modal-overlay" id="modal-overlay">
+        <div class="modal-dialog">
+            <div class="modal-title" id="modal-title">确认</div>
+            <div class="modal-message" id="modal-message"></div>
+            <div class="modal-buttons" id="modal-buttons">
+                <!-- Buttons will be dynamically added -->
+            </div>
+        </div>
+    </div>
+
     <div class="container">
         <div class="main-layout">
             <!-- Browser Area (left side) -->
@@ -803,14 +900,91 @@
           const connectionStatus = document.getElementById('connection-status');
           const releaseButton = document.getElementById('release-button');
 
+          // Global flag to pause input events (used when dialogs are shown)
+          let inputEventsPaused = false;
+
+          // Custom modal dialog functions
+          const modalOverlay = document.getElementById('modal-overlay');
+          const modalTitle = document.getElementById('modal-title');
+          const modalMessage = document.getElementById('modal-message');
+          const modalButtons = document.getElementById('modal-buttons');
+
+          function showModal(title, message, buttons) {
+              return new Promise((resolve) => {
+                  inputEventsPaused = true;
+                  modalTitle.textContent = title;
+                  modalMessage.textContent = message;
+                  modalButtons.innerHTML = '';
+
+                  buttons.forEach(btn => {
+                      const button = document.createElement('button');
+                      button.className = `modal-btn ${btn.className}`;
+                      button.textContent = btn.text;
+                      button.onclick = (e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          hideModal();
+                          resolve(btn.value);
+                      };
+                      modalButtons.appendChild(button);
+                  });
+
+                  modalOverlay.classList.add('active');
+
+                  // Prevent clicks on overlay from propagating
+                  modalOverlay.onclick = (e) => {
+                      if (e.target === modalOverlay) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                      }
+                  };
+              });
+          }
+
+          function hideModal() {
+              modalOverlay.classList.remove('active');
+              inputEventsPaused = false;
+          }
+
+          function showConfirm(message) {
+              return showModal('确认', message, [
+                  { text: '取消', className: 'modal-btn-cancel', value: false },
+                  { text: '确定', className: 'modal-btn-confirm', value: true }
+              ]);
+          }
+
+          function showAlert(message) {
+              return showModal('提示', message, [
+                  { text: '确定', className: 'modal-btn-ok', value: true }
+              ]);
+          }
+
           // Release session function
-          async function releaseSession() {
+          let releaseConfirmPending = false;
+
+          async function releaseSession(e) {
+              // Prevent event from bubbling to canvas/document
+              if (e) {
+                  e.preventDefault();
+                  e.stopPropagation();
+              }
+
               if (!sessionId) {
-                  alert('无法获取Session ID');
+                  await showAlert('无法获取Session ID');
                   return;
               }
 
-              if (!confirm('确定要释放此Session吗？释放后将无法再使用此浏览器。')) {
+              // Prevent multiple confirm dialogs
+              if (releaseConfirmPending) {
+                  return;
+              }
+
+              releaseConfirmPending = true;
+
+              const confirmed = await showConfirm('确定要释放此Session吗？释放后将无法再使用此浏览器。');
+
+              if (!confirmed) {
+                  releaseConfirmPending = false;
                   return;
               }
 
@@ -818,28 +992,57 @@
               releaseButton.textContent = '释放中...';
 
               try {
+                  // Get auth token from localStorage (set by UI when user logs in)
+                  const authToken = localStorage.getItem('authToken');
+                  const headers = {
+                      'Content-Type': 'application/json'
+                  };
+                  if (authToken) {
+                      headers['Authorization'] = `Bearer ${authToken}`;
+                  }
+
                   const response = await fetch(`${window.location.origin}/v1/sessions/${sessionId}/release`, {
-                      method: 'POST'
+                      method: 'POST',
+                      headers: headers
                   });
 
                   if (!response.ok) {
-                      throw new Error('释放失败');
+                      const errorData = await response.json().catch(() => ({}));
+                      if (response.status === 401) {
+                          throw new Error('需要登录才能释放此Session');
+                      } else if (response.status === 403) {
+                          throw new Error('您没有权限释放此Session');
+                      } else {
+                          throw new Error(errorData.message || '释放失败');
+                      }
                   }
 
-                  alert('Session已成功释放');
-                  // Redirect to session manager
-                  window.location.href = '/v1/sessions/manager';
+                  await showAlert('Session已成功释放');
+                  // Close the current tab
+                  window.close();
+                  // Fallback: if window.close() doesn't work (e.g., not opened by script)
+                  // show a message to manually close
+                  releaseButton.textContent = '已释放';
               } catch (error) {
                   console.error('Failed to release session:', error);
-                  alert('释放Session失败: ' + error.message);
+                  await showAlert('释放Session失败: ' + error.message);
                   releaseButton.disabled = false;
                   releaseButton.textContent = '释放Session';
+              } finally {
+                  releaseConfirmPending = false;
               }
           }
 
           // Add event listener to release button
           if (releaseButton) {
               releaseButton.addEventListener('click', releaseSession);
+              // Also prevent mousedown from propagating to canvas
+              releaseButton.addEventListener('mousedown', (e) => {
+                  e.stopPropagation();
+              });
+              releaseButton.addEventListener('mouseup', (e) => {
+                  e.stopPropagation();
+              });
           }
 
           // DevTools panel management
@@ -1484,7 +1687,7 @@
 
               // MouseDown event
               canvas._mouseDownHandler = (e) => {
-                  if (ws.readyState !== WebSocket.OPEN) return;
+                  if (ws.readyState !== WebSocket.OPEN || inputEventsPaused) return;
 
                   const coords = getScaledCoordinates(e, canvas, pageId);
 
@@ -1507,7 +1710,7 @@
 
               // MouseUp event
               canvas._mouseUpHandler = (e) => {
-                  if (ws.readyState !== WebSocket.OPEN) return;
+                  if (ws.readyState !== WebSocket.OPEN || inputEventsPaused) return;
 
                   const coords = getScaledCoordinates(e, canvas, pageId);
 
@@ -1530,7 +1733,7 @@
 
               // MouseMove event
               canvas._mouseMoveHandler = (e) => {
-                  if (ws.readyState !== WebSocket.OPEN) return;
+                  if (ws.readyState !== WebSocket.OPEN || inputEventsPaused) return;
 
                   const coords = getScaledCoordinates(e, canvas, pageId);
 
@@ -1559,7 +1762,7 @@
 
               // Create debounced version of mouseMoveHandler
               canvas._debouncedMouseMoveHandler = debounce((e) => {
-                  if (ws.readyState !== WebSocket.OPEN) return;
+                  if (ws.readyState !== WebSocket.OPEN || inputEventsPaused) return;
 
                   const coords = getScaledCoordinates(e, canvas, pageId);
 
@@ -1581,7 +1784,7 @@
 
               // Wheel event
               canvas._wheelHandler = (e) => {
-                  if (ws.readyState !== WebSocket.OPEN) return;
+                  if (ws.readyState !== WebSocket.OPEN || inputEventsPaused) return;
 
                   const coords = getScaledCoordinates(e, canvas, pageId);
 
@@ -1611,7 +1814,8 @@
           // Add tab navigation and keyboard event listeners (global)
           if (interactive) {
               document.addEventListener('keydown', (e) => {
-                  // Skip if URL input is focused
+                  // Skip if URL input is focused or input events are paused
+                  if (inputEventsPaused) return;
                   if (urlText && document.activeElement === urlText){
                     console.log("URL input is focused, skipping keydown event");
                     return;
@@ -1636,7 +1840,8 @@
               });
 
               document.addEventListener('keyup', (e) => {
-                  // Skip if URL input is focused
+                  // Skip if URL input is focused or input events are paused
+                  if (inputEventsPaused) return;
                   if (urlText && document.activeElement === urlText) return;
                   if (!activeTabId || !tabs[activeTabId] || !tabs[activeTabId].websocket) return;
 

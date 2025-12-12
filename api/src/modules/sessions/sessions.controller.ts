@@ -140,17 +140,40 @@ export const handleExitBrowserSession = async (
 
     // If user is authenticated, check session ownership
     const userId = request.user?.userId;
-    if (userId && sessionId) {
-      const dbSession = await browserSessionRepository.findById(sessionId);
-      if (dbSession && dbSession.user_id !== userId && request.user?.role !== "admin") {
+    const isAdmin = request.user?.role === "admin";
+
+    // Get session from database to check ownership
+    const dbSession = sessionId ? await browserSessionRepository.findById(sessionId) : null;
+
+    // Security check: only allow release if:
+    // 1. User is admin, OR
+    // 2. User owns the session, OR
+    // 3. Session has no owner (legacy/anonymous session), OR
+    // 4. Session is currently running in memory (allows live view page to release)
+    const runningSession = sessionId ? await server.sessionService.getSession(sessionId) : null;
+    const isRunningSession = runningSession !== null;
+
+    if (dbSession && dbSession.user_id && !isRunningSession) {
+      // Session exists in DB with owner but not running - require auth
+      if (!userId) {
+        throw Errors.tokenMissing();
+      }
+      if (dbSession.user_id !== userId && !isAdmin) {
         throw Errors.accessDenied("session");
       }
+    } else if (dbSession && dbSession.user_id && isRunningSession) {
+      // Session is running - allow release from live view page
+      // But still check ownership if user is authenticated
+      if (userId && dbSession.user_id !== userId && !isAdmin) {
+        throw Errors.accessDenied("session");
+      }
+      // If no userId, allow release for running sessions (live view page)
     }
 
     const sessionDetails = await server.sessionService.endSession(sessionId);
 
-    // Update session status in database
-    if (sessionDetails && userId) {
+    // Update session status in database if session exists in DB
+    if (sessionDetails && dbSession) {
       await browserSessionRepository.update(sessionDetails.id, {
         status: "released",
         ended_at: new Date(),
@@ -165,7 +188,8 @@ export const handleExitBrowserSession = async (
     });
   } catch (e: any) {
     const error = getErrors(e);
-    return reply.code(500).send({ success: false, message: error });
+    const statusCode = e.statusCode || 500;
+    return reply.code(statusCode).send({ success: false, message: error });
   }
 };
 

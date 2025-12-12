@@ -399,34 +399,48 @@ export async function handleCastSession(
             switch (type) {
               case "mouseEvent": {
                 const { event } = data as MouseEvent;
-                await targetClient.send("Input.dispatchMouseEvent", {
-                  type: event.type,
-                  x: event.x,
-                  y: event.y,
-                  button: event.button,
-                  buttons: event.button === "none" ? 0 : 1,
-                  clickCount: event.clickCount || 1,
-                  modifiers: event.modifiers || 0,
-                  deltaX: event.deltaX,
-                  deltaY: event.deltaY,
-                });
+                try {
+                  await targetClient.send("Input.dispatchMouseEvent", {
+                    type: event.type,
+                    x: event.x,
+                    y: event.y,
+                    button: event.button,
+                    buttons: event.button === "none" ? 0 : 1,
+                    clickCount: event.clickCount || 1,
+                    modifiers: event.modifiers || 0,
+                    deltaX: event.deltaX,
+                    deltaY: event.deltaY,
+                  });
+                } catch (inputError) {
+                  // Ignore TargetCloseError - page was closed during input
+                  if (inputError instanceof Error && inputError.name !== "TargetCloseError") {
+                    console.error("Mouse event error:", inputError.message);
+                  }
+                }
                 break;
               }
               case "keyEvent": {
                 const { event } = data as KeyEvent;
-                await targetClient.send("Input.dispatchKeyEvent", {
-                  type: event.type,
-                  text: event.text,
-                  unmodifiedText: event.text ? event.text.toLowerCase() : undefined,
-                  code: event.code,
-                  key: event.key,
-                  windowsVirtualKeyCode: event.keyCode,
-                  nativeVirtualKeyCode: event.keyCode,
-                  modifiers: event.modifiers || 0,
-                  autoRepeat: false,
-                  isKeypad: false,
-                  isSystemKey: false,
-                });
+                try {
+                  await targetClient.send("Input.dispatchKeyEvent", {
+                    type: event.type,
+                    text: event.text,
+                    unmodifiedText: event.text ? event.text.toLowerCase() : undefined,
+                    code: event.code,
+                    key: event.key,
+                    windowsVirtualKeyCode: event.keyCode,
+                    nativeVirtualKeyCode: event.keyCode,
+                    modifiers: event.modifiers || 0,
+                    autoRepeat: false,
+                    isKeypad: false,
+                    isSystemKey: false,
+                  });
+                } catch (inputError) {
+                  // Ignore TargetCloseError - page was closed during input
+                  if (inputError instanceof Error && inputError.name !== "TargetCloseError") {
+                    console.error("Key event error:", inputError.message);
+                  }
+                }
                 break;
               }
               case "navigation": {
@@ -481,6 +495,10 @@ export async function handleCastSession(
                 console.warn("Unknown event type:", type);
             }
           } catch (err) {
+            // Silently ignore TargetCloseError - expected when page closes during operation
+            if (err instanceof Error && err.name === "TargetCloseError") {
+              return;
+            }
             console.error("Error handling WebSocket message:", err);
           }
         });
@@ -632,7 +650,10 @@ export async function handleCastSession(
         });
       }
     } catch (err) {
-      console.error("Error in cast session:", err);
+      // Silently handle TargetCloseError - expected when page closes
+      if (!(err instanceof Error && err.name === "TargetCloseError")) {
+        console.error("Error in cast session:", err);
+      }
       handleSessionCleanup();
       socket.destroy();
     }
