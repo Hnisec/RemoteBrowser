@@ -11,6 +11,8 @@ import {
   UserX,
   Shield,
   User,
+  Filter,
+  Circle,
 } from "lucide-react";
 import { userService } from "@/services/user.service";
 import { LoadingSpinner } from "@/components/icons/LoadingSpinner";
@@ -20,7 +22,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { AdminUser, AdminUserStats } from "@/types/user";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import type { AdminUser, AdminUserStats, UserListParams } from "@/types/user";
 
 export function AdminUserListPage() {
   const navigate = useNavigate();
@@ -32,12 +41,30 @@ export function AdminUserListPage() {
   const [deleteUserName, setDeleteUserName] = useState<string>("");
   const [isToggling, setIsToggling] = useState<string | null>(null);
 
+  // Filter states
+  const [roleFilter, setRoleFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [onlineFilter, setOnlineFilter] = useState<string>("all");
+
   const loadData = useCallback(async () => {
     try {
       setIsLoading(true);
       setError(null);
+
+      // Build filter params
+      const params: UserListParams = { limit: 100 };
+      if (roleFilter !== "all") {
+        params.role = roleFilter as "user" | "admin";
+      }
+      if (statusFilter !== "all") {
+        params.isActive = statusFilter === "active";
+      }
+      if (onlineFilter !== "all") {
+        params.isOnline = onlineFilter === "online";
+      }
+
       const [usersData, statsData] = await Promise.all([
-        userService.getUsers({ limit: 100 }),
+        userService.getUsers(params),
         userService.getStats(),
       ]);
       setUsers(usersData.users);
@@ -47,7 +74,7 @@ export function AdminUserListPage() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [roleFilter, statusFilter, onlineFilter]);
 
   useEffect(() => {
     loadData();
@@ -160,6 +187,58 @@ export function AdminUserListPage() {
           <div className="bg-red-50 text-red-700 p-4 rounded-md mb-5">{error}</div>
         )}
 
+        {/* Filters */}
+        <div className="bg-white rounded-lg shadow-sm p-4 mb-5">
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2 text-sm text-gray-600">
+              <Filter className="h-4 w-4" />
+              筛选：
+            </div>
+            <Select value={roleFilter} onValueChange={setRoleFilter}>
+              <SelectTrigger className="w-[130px]">
+                <SelectValue placeholder="角色" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">全部角色</SelectItem>
+                <SelectItem value="admin">管理员</SelectItem>
+                <SelectItem value="user">普通用户</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-[130px]">
+                <SelectValue placeholder="账户状态" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">全部状态</SelectItem>
+                <SelectItem value="active">已启用</SelectItem>
+                <SelectItem value="inactive">已禁用</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={onlineFilter} onValueChange={setOnlineFilter}>
+              <SelectTrigger className="w-[130px]">
+                <SelectValue placeholder="在线状态" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">全部</SelectItem>
+                <SelectItem value="online">在线</SelectItem>
+                <SelectItem value="offline">离线</SelectItem>
+              </SelectContent>
+            </Select>
+            {(roleFilter !== "all" || statusFilter !== "all" || onlineFilter !== "all") && (
+              <button
+                onClick={() => {
+                  setRoleFilter("all");
+                  setStatusFilter("all");
+                  setOnlineFilter("all");
+                }}
+                className="text-sm text-gray-500 hover:text-gray-700"
+              >
+                重置筛选
+              </button>
+            )}
+          </div>
+        </div>
+
         {/* Users Table or Empty State */}
         {users.length === 0 ? (
           <div className="text-center py-16 bg-white rounded-lg shadow-sm">
@@ -189,13 +268,16 @@ export function AdminUserListPage() {
                     角色
                   </th>
                   <th className="px-4 py-3 text-left text-sm font-medium text-gray-600">
-                    状态
+                    账户状态
+                  </th>
+                  <th className="px-4 py-3 text-left text-sm font-medium text-gray-600">
+                    在线状态
                   </th>
                   <th className="px-4 py-3 text-left text-sm font-medium text-gray-600">
                     创建时间
                   </th>
                   <th className="px-4 py-3 text-left text-sm font-medium text-gray-600">
-                    上次登录
+                    最后活动
                   </th>
                   <th className="px-4 py-3 text-right text-sm font-medium text-gray-600">
                     操作
@@ -247,14 +329,30 @@ export function AdminUserListPage() {
                             user.is_active ? "bg-green-500" : "bg-red-500"
                           }`}
                         />
-                        {user.is_active ? "活跃" : "已禁用"}
+                        {user.is_active ? "已启用" : "已禁用"}
+                      </span>
+                    </td>
+                    <td className="px-4 py-4">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${
+                          user.is_online
+                            ? "bg-emerald-100 text-emerald-700"
+                            : "bg-gray-100 text-gray-500"
+                        }`}
+                      >
+                        <Circle
+                          className={`w-2 h-2 ${
+                            user.is_online ? "fill-emerald-500 text-emerald-500" : "fill-gray-400 text-gray-400"
+                          }`}
+                        />
+                        {user.is_online ? "在线" : "离线"}
                       </span>
                     </td>
                     <td className="px-4 py-4 text-sm text-gray-500">
                       {formatDate(user.created_at)}
                     </td>
                     <td className="px-4 py-4 text-sm text-gray-500">
-                      {formatDate(user.last_login_at)}
+                      {formatDate(user.last_activity_at)}
                     </td>
                     <td className="px-4 py-4 text-right">
                       <DropdownMenu>

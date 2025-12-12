@@ -8,8 +8,6 @@ import {
   RefreshCw,
   Monitor,
   Folder,
-  Users,
-  User,
 } from "lucide-react";
 import { sessionService } from "@/services/session.service";
 import { projectService } from "@/services/project.service";
@@ -20,16 +18,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useAuth } from "@/contexts/auth-context";
 import type { Session } from "@/types/session";
 import type { Project } from "@/types/project";
 
 export function SessionListPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user } = useAuth();
-
-  const isAdmin = user?.role === "admin";
 
   const [sessions, setSessions] = useState<Session[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -45,10 +39,6 @@ export function SessionListPage() {
   const [projectFilter, setProjectFilter] = useState<string>(
     searchParams.get("projectId") || ""
   );
-  // Admin view toggle: "mine" or "all"
-  const [viewMode, setViewMode] = useState<"mine" | "all">(
-    searchParams.get("view") === "all" && isAdmin ? "all" : "mine"
-  );
 
   // Pagination
   const limit = 20;
@@ -58,12 +48,13 @@ export function SessionListPage() {
     try {
       setIsLoading(true);
       setError(null);
+      // Always fetch only user's own sessions (viewAll is never passed)
+      // Admins can view all sessions in /admin/sessions
       const response = await sessionService.getSessions({
         limit,
         offset,
         status: statusFilter as "live" | "released" | "timeout" | "error" | undefined,
         projectId: projectFilter || undefined,
-        viewAll: viewMode === "all" && isAdmin ? true : undefined,
       });
       setSessions(response.sessions);
       setTotal(response.total || response.sessions.length);
@@ -89,16 +80,15 @@ export function SessionListPage() {
 
   useEffect(() => {
     fetchSessions();
-  }, [statusFilter, projectFilter, offset, viewMode]);
+  }, [statusFilter, projectFilter, offset]);
 
   useEffect(() => {
     const params = new URLSearchParams();
     if (statusFilter) params.set("status", statusFilter);
     if (projectFilter) params.set("projectId", projectFilter);
     if (offset > 0) params.set("offset", String(offset));
-    if (viewMode === "all" && isAdmin) params.set("view", "all");
     setSearchParams(params);
-  }, [statusFilter, projectFilter, offset, viewMode, isAdmin, setSearchParams]);
+  }, [statusFilter, projectFilter, offset, setSearchParams]);
 
   const handleReleaseSession = async (sessionId: string) => {
     try {
@@ -162,33 +152,6 @@ export function SessionListPage() {
             </div>
           </div>
           <div className="flex gap-3">
-            {/* Admin View Toggle */}
-            {isAdmin && (
-              <div className="flex border border-gray-300 rounded-md overflow-hidden">
-                <button
-                  onClick={() => setViewMode("mine")}
-                  className={`px-4 py-2 text-sm font-medium transition-colors flex items-center gap-2 ${
-                    viewMode === "mine"
-                      ? "bg-[#4CAF50] text-white"
-                      : "bg-white text-gray-700 hover:bg-gray-50"
-                  }`}
-                >
-                  <User className="h-4 w-4" />
-                  我的会话
-                </button>
-                <button
-                  onClick={() => setViewMode("all")}
-                  className={`px-4 py-2 text-sm font-medium transition-colors flex items-center gap-2 ${
-                    viewMode === "all"
-                      ? "bg-[#4CAF50] text-white"
-                      : "bg-white text-gray-700 hover:bg-gray-50"
-                  }`}
-                >
-                  <Users className="h-4 w-4" />
-                  所有会话
-                </button>
-              </div>
-            )}
             <button
               onClick={() => fetchSessions()}
               className="border border-gray-300 hover:bg-gray-50 text-gray-700 px-4 py-3 rounded-md font-medium transition-colors flex items-center gap-2"
@@ -262,11 +225,6 @@ export function SessionListPage() {
                   <th className="px-4 py-3 text-left text-sm font-medium text-gray-600">
                     状态
                   </th>
-                  {viewMode === "all" && isAdmin && (
-                    <th className="px-4 py-3 text-left text-sm font-medium text-gray-600">
-                      用户
-                    </th>
-                  )}
                   <th className="px-4 py-3 text-left text-sm font-medium text-gray-600">
                     项目
                   </th>
@@ -320,14 +278,6 @@ export function SessionListPage() {
                         {sessionService.getStatusLabel(session.status)}
                       </span>
                     </td>
-                    {viewMode === "all" && isAdmin && (
-                      <td className="px-4 py-4 text-sm text-gray-600">
-                        <span className="inline-flex items-center gap-1">
-                          <User className="h-3.5 w-3.5 text-gray-400" />
-                          {session.userName || "-"}
-                        </span>
-                      </td>
-                    )}
                     <td className="px-4 py-4">
                       {session.projectName ? (
                         <Link

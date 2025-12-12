@@ -25,6 +25,7 @@ class UserService {
     if (params.offset) searchParams.set("offset", params.offset.toString());
     if (params.role) searchParams.set("role", params.role);
     if (params.isActive !== undefined) searchParams.set("isActive", params.isActive.toString());
+    if (params.isOnline !== undefined) searchParams.set("isOnline", params.isOnline.toString());
 
     const queryString = searchParams.toString();
     const url = `${API_URL}/v1/admin/users${queryString ? `?${queryString}` : ""}`;

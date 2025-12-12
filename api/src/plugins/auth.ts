@@ -2,6 +2,7 @@ import { FastifyPluginAsync, FastifyRequest, FastifyReply } from "fastify";
 import fp from "fastify-plugin";
 import { verifyToken, DecodedToken } from "../utils/jwt.js";
 import { Errors } from "../utils/errors.js";
+import { userRepository } from "../database/repositories/user.repository.js";
 
 // Extend Fastify types
 declare module "fastify" {
@@ -24,6 +25,27 @@ const defaultExcludePrefixes = [
   "/v1/health",
   "/scalar",
 ];
+
+// Throttle activity updates to once per minute per user
+const activityUpdateThrottle = new Map<string, number>();
+const ACTIVITY_UPDATE_INTERVAL = 60 * 1000; // 1 minute
+
+/**
+ * Update user's last activity time (throttled)
+ */
+async function updateUserActivity(userId: string): Promise<void> {
+  const now = Date.now();
+  const lastUpdate = activityUpdateThrottle.get(userId);
+
+  // First request or throttle interval passed
+  if (lastUpdate === undefined || now - lastUpdate >= ACTIVITY_UPDATE_INTERVAL) {
+    activityUpdateThrottle.set(userId, now);
+    // Update in background, don't await
+    userRepository.updateLastActivity(userId).catch(() => {
+      // Silently ignore errors - activity tracking is not critical
+    });
+  }
+}
 
 /**
  * Extract JWT token from Authorization header
@@ -93,6 +115,9 @@ const authPlugin: FastifyPluginAsync<AuthOptions> = async (fastify, options) => 
 
     // Attach user info to request
     request.user = decoded;
+
+    // Update user's last activity time (throttled, non-blocking)
+    updateUserActivity(decoded.userId);
   });
 };
 

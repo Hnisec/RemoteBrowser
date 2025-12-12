@@ -6,6 +6,7 @@ export const userListQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).default(0),
   role: z.enum(["user", "admin"]).optional(),
   isActive: z.coerce.boolean().optional(),
+  isOnline: z.coerce.boolean().optional(),
 });
 
 export type UserListQuery = z.infer<typeof userListQuerySchema>;
@@ -47,9 +48,11 @@ export const userSchema = z.object({
   email: z.string().nullable(),
   role: z.enum(["user", "admin"]),
   is_active: z.boolean(),
+  is_online: z.boolean(),
   created_at: z.string(),
   updated_at: z.string(),
   last_login_at: z.string().nullable(),
+  last_activity_at: z.string().nullable(),
 });
 
 export const usersListResponseSchema = z.object({

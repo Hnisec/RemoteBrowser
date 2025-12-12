@@ -7,6 +7,7 @@ import type {
   UserPublic,
   toUserPublic,
 } from "../models/user.model.js";
+import { ONLINE_THRESHOLD_MS } from "../models/user.model.js";
 import { Errors } from "../../utils/errors.js";
 
 export class UserRepository {
@@ -30,6 +31,7 @@ export class UserRepository {
     offset?: number;
     role?: "user" | "admin";
     isActive?: boolean;
+    isOnline?: boolean;
   }): Promise<{ users: User[]; total: number }> {
     const conditions: string[] = [];
     const params: unknown[] = [];
@@ -43,6 +45,17 @@ export class UserRepository {
     if (options?.isActive !== undefined) {
       conditions.push(`is_active = $${paramIndex++}`);
       params.push(options.isActive);
+    }
+
+    // Filter by online status based on last_activity_at
+    if (options?.isOnline !== undefined) {
+      const onlineThresholdTime = new Date(Date.now() - ONLINE_THRESHOLD_MS);
+      if (options.isOnline) {
+        conditions.push(`last_activity_at > $${paramIndex++}`);
+      } else {
+        conditions.push(`(last_activity_at IS NULL OR last_activity_at <= $${paramIndex++})`);
+      }
+      params.push(onlineThresholdTime);
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
@@ -160,7 +173,13 @@ export class UserRepository {
   }
 
   async updateLastLogin(id: string): Promise<void> {
-    await query("UPDATE users SET last_login_at = NOW() WHERE id = $1", [id]);
+    await query("UPDATE users SET last_login_at = NOW(), last_activity_at = NOW() WHERE id = $1", [
+      id,
+    ]);
+  }
+
+  async updateLastActivity(id: string): Promise<void> {
+    await query("UPDATE users SET last_activity_at = NOW() WHERE id = $1", [id]);
   }
 
   async delete(id: string): Promise<boolean> {

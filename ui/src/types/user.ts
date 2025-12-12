@@ -4,9 +4,11 @@ export interface AdminUser {
   email: string | null;
   role: "user" | "admin";
   is_active: boolean;
+  is_online: boolean;
   created_at: string;
   updated_at: string;
   last_login_at: string | null;
+  last_activity_at: string | null;
 }
 
 export interface AdminUserListResponse {
@@ -42,4 +44,5 @@ export interface UserListParams {
   offset?: number;
   role?: "user" | "admin";
   isActive?: boolean;
+  isOnline?: boolean;
 }

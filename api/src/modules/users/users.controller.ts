@@ -1,10 +1,21 @@
 import { FastifyRequest, FastifyReply } from "fastify";
 import { userRepository } from "../../database/repositories/user.repository.js";
 import { projectRepository } from "../../database/repositories/project.repository.js";
-import { toUserPublic } from "../../database/models/user.model.js";
+import { toUserPublic, isUserOnline, User } from "../../database/models/user.model.js";
 import { Errors } from "../../utils/errors.js";
 import { auditService } from "../../services/audit.service.js";
 import type { UserListQuery, CreateUserInput, UpdateUserInput } from "./users.schema.js";
+
+/**
+ * Convert user to public format with online status
+ */
+function toUserWithOnlineStatus(user: User) {
+  const publicUser = toUserPublic(user);
+  return {
+    ...publicUser,
+    is_online: isUserOnline(user.last_activity_at),
+  };
+}
 
 /**
  * Get all users (admin only)
@@ -14,17 +25,18 @@ export async function getUsersHandler(
   request: FastifyRequest<{ Querystring: UserListQuery }>,
   reply: FastifyReply,
 ) {
-  const { limit, offset, role, isActive } = request.query;
+  const { limit, offset, role, isActive, isOnline } = request.query;
 
   const { users, total } = await userRepository.findAll({
     limit,
     offset,
     role,
     isActive,
+    isOnline,
   });
 
   return reply.send({
-    users: users.map(toUserPublic),
+    users: users.map(toUserWithOnlineStatus),
     total,
     limit,
     offset,
@@ -46,7 +58,7 @@ export async function getUserHandler(
     throw Errors.userNotFound();
   }
 
-  return reply.send(toUserPublic(user));
+  return reply.send(toUserWithOnlineStatus(user));
 }
 
 /**
@@ -84,7 +96,7 @@ export async function createUserHandler(
     request,
   );
 
-  return reply.code(201).send(toUserPublic(user));
+  return reply.code(201).send(toUserWithOnlineStatus(user));
 }
 
 /**
@@ -116,7 +128,7 @@ export async function updateUserHandler(
   // Log audit event
   await auditService.logAdminUserUpdate(request.user!.userId, id, user.username, updates, request);
 
-  return reply.send(toUserPublic(user));
+  return reply.send(toUserWithOnlineStatus(user));
 }
 
 /**
@@ -176,7 +188,7 @@ export async function toggleUserStatusHandler(
   );
 
   return reply.send({
-    ...toUserPublic(updatedUser!),
+    ...toUserWithOnlineStatus(updatedUser!),
     message: updatedUser!.is_active ? "用户已启用" : "用户已禁用",
   });
 }
