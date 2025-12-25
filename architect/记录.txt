@@ -13,6 +13,7 @@ npm run db:migrate -w api
 
 2. 测试admin用户
 testadmin/test123456
+user1/123456
 
 {
   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiJiZDRiNmRjZC03ZjU3LTQxYzEtODUyOC05Nzc0NWMxNTIzMGMiLCJ1c2VybmFtZSI6InRlc3RhZG1pbiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc2NTQzMzI2NiwiZXhwIjoxNzY1NTE5NjY2fQ.nWDyu9BtzoARYGhiyiVuEOd_yWfS-sAMiRo_wEtn6NY",

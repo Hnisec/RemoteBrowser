@@ -6,15 +6,15 @@
 </p>
 
 
-
-<h3 align="center"><b>Steel</b></h3>
+<h3 align="center"><b>Steel Browser</b></h3>
 <p align="center">
     <b>The open-source browser API for AI agents & apps.</b> <br />
-    The best way to build live web agents and browser automation tools.
+    Build live web agents and browser automation tools with enterprise-grade features.
 </p>
 
 <div align="center">
 
+[![Version](https://img.shields.io/badge/version-0.5.0-yellow)](https://github.com/steel-dev/steel-browser/releases)
 [![Commit Activity](https://img.shields.io/github/commit-activity/m/steel-dev/steel-browser?color=yellow)](https://github.com/steel-dev/steel-browser/commits/main)
 [![License](https://img.shields.io/github/license/steel-dev/steel-browser?color=yellow)](https://github.com/steel-dev/steel-browser/blob/main/LICENSE)
 [![Discord](https://img.shields.io/discord/1285696350117167226?label=discord)](https://discord.gg/steel-dev)
@@ -44,22 +44,23 @@
 
 ## ✨ Highlights
 
-[Steel.dev](https://steel.dev) is an open-source browser API that makes it easy to build AI apps and agents that interact with the web. Instead of building automation infrastructure from scratch, you can focus on your AI application while Steel handles the complexity.
+[Steel Browser](https://steel.dev) is an open-source browser API that makes it easy to build AI apps and agents that interact with the web. Instead of building automation infrastructure from scratch, you can focus on your AI application while Steel handles the complexity.
 
-Under the hood, it manages sessions, pages, and browser processes, allowing you to perform complex browsing tasks programmatically without any of the headaches:
-- **Full Browser Control**: Uses Puppeteer and CDP for complete control over Chrome instances -- allowing you to connect using Puppeteer, Playwright, or Selenium.
+**Enterprise-Grade Features**:
+- **Multi-Session Support**: Run multiple concurrent browser sessions with complete isolation
+- **Full Browser Control**: Uses Puppeteer and CDP for complete control over Chrome instances
 - **Session Management**: Maintains browser state, cookies, and local storage across requests
 - **Proxy Support**: Built-in proxy chain management for IP rotation
 - **Extension Support**: Load custom Chrome extensions for enhanced functionality
-- **Debugging Tools**: Built-in request logging and a UI to view/debug sessions with
+- **Debugging Tools**: Built-in request logging and a UI to view/debug sessions
 - **Anti-Detection**: Includes stealth plugins and fingerprint management
 - **Resource Management**: Automatic cleanup and browser lifecycle management
-- **Browser Tools**: Exposes APIs to quick convert pages to markdown, readability, screenshots, or PDFs.
-
+- **Browser Tools**: Exposes APIs to convert pages to markdown, readability, screenshots, or PDFs
+- **Plugin Architecture**: Extensible plugin system for custom functionality
 
 For detailed API documentation and examples, check out our [API reference](https://docs.steel.dev/api-reference) or explore the Swagger UI directly at `http://0.0.0.0:3000/documentation`.
 
-> Steel is in public beta and evolving every day. Your suggestions, ideas, and reported bugs help us immensely. Do not hesitate to join in the conversation on [Discord](https://discord.gg/steel-dev) or raise a GitHub issue. We read everything, respond to most, and love you.
+> Steel Browser is actively developed and evolving. Your suggestions, ideas, and reported bugs help us immensely. Join the conversation on [Discord](https://discord.gg/steel-dev) or raise a GitHub issue.
 
 If you love open-source, AI, and dev tools, [we're hiring across the stack](https://steel-dev.notion.site/jobs-at-steel?pvs=74)!
 
@@ -67,10 +68,41 @@ If you love open-source, AI, and dev tools, [we're hiring across the stack](http
 
 <img width="200" alt="Start us on Github!" src="images/star_img.png">
 
+## 🏗️ Architecture Overview
+
+Steel Browser follows a modular, plugin-based architecture designed for extensibility:
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                        Steel Browser                        │
+├─────────────────────────────────────────────────────────────┤
+│  Frontend (React UI)           │  Backend (Fastify API)     │
+│  ├── Session Management        │  ├── CDP Service           │
+│  ├── Real-time Viewing         │  ├── Session Management    │
+│  ├── DevTools Integration      │  ├── File Storage          │
+│  └── Configuration UI          │  └── Plugin System         │
+├─────────────────────────────────────────────────────────────┤
+│                    Chrome/Chromium Browser                  │
+│  ├── Chrome DevTools Protocol (CDP)                         │
+│  ├── Browser Extensions                                     │
+│  └── Page Contexts                                          │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**Key Components**:
+- **CDP Service**: Manages Chrome DevTools Protocol connections and browser lifecycle
+- **Plugin System**: Extensible architecture for custom browser automation logic
+- **Session Management**: Multi-session support with resource isolation
+- **File Storage**: Session-scoped file management with automatic cleanup
+
+For detailed architecture documentation, see [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## 🛠️ Getting Started
+
 The easiest way to get started with Steel is by creating a [Steel Cloud](https://app.steel.dev) account. Otherwise, you can deploy this Steel browser instance to a cloud provider or run it locally.
 
 ## ⚡ Quick Deploy
+
 If you're looking to deploy to a cloud provider, we've got you covered.
 
 | Deployment methods | Link |
@@ -154,6 +186,50 @@ npm run dev
 
 For more details on where this is checked look at [`api/src/utils/browser.ts`](./api/src/utils/browser.ts).
 
+## 🚀 One-Click Startup Script
+
+For the easiest way to get started, use our one-click startup script:
+
+```bash
+# Make the script executable (first time only)
+chmod +x start.sh
+
+# Start Steel Browser with Docker Compose (production)
+./start.sh
+
+# Start development environment (requires Node.js)
+./start.sh --dev
+
+# Start with single Docker container
+./start.sh --single
+
+# Stop all services
+./start.sh --stop
+
+# Show help and all options
+./start.sh --help
+```
+
+**Features of the startup script**:
+- ✅ Automatic dependency checking (Docker, Node.js, ports)
+- ✅ Multiple startup modes (production, development, single container)
+- ✅ Real-time status monitoring
+- ✅ Automatic log collection
+- ✅ Easy service management (start/stop/cleanup)
+- ✅ Cross-platform support (Linux, macOS, Windows with WSL)
+
+**Quick Start Examples**:
+```bash
+# Production mode (recommended for most users)
+./start.sh
+
+# Development mode (for contributors)
+./start.sh --dev
+
+# Check if services are running
+curl http://localhost:3000/v1/health
+```
+
 ## 🏄🏽‍♂️ Usage
 > If you're looking for quick examples on how to use Steel, check out the [Cookbook](https://github.com/steel-dev/steel-cookbook).
 >
@@ -177,6 +253,8 @@ For more details on installing and using the SDKs, please see the [Node SDK Refe
 
 ### Sessions
 The `/sessions` endpoint lets you relaunch the browser with custom options or extensions (e.g. with a custom proxy) and also reset the browser state. Perfect for complex, stateful workflows that need fine-grained control.
+
+**Multi-Session Support**: Steel Browser supports multiple concurrent sessions with complete isolation. Each session runs in its own browser process with dynamic port allocation to avoid conflicts.
 
 Once you have a session, you can use the session ID or the root URL to interact with the browser. To do this, you will need to use Puppeteer or Playwright. You can find some examples of how to use Puppeteer and Playwright with Steel in the docs below:
 * [Puppeteer Integration](https://docs.steel.dev/overview/guides/connect-with-puppeteer)
@@ -333,12 +411,24 @@ curl -X POST http://0.0.0.0:3000/v1/pdf \
 ```
 </details>
 
-## Get involved
-Steel browser is an open-source project, and we welcome contributions!
-- Questions/ideas/feedback? Come hangout on [Discord](https://discord.gg/steel-dev)
-- Found a bug? Open an issue on [GitHub](https://github.com/steel-dev/steel-browser/issues)
+## 📚 Documentation
 
-## License
+- [**Architecture Guide**](docs/ARCHITECTURE.md) - Detailed system architecture and design decisions
+- [**Development Setup**](docs/DEVELOPMENT_SETUP.md) - Complete development environment setup
+- [**Contributing Guide**](CONTRIBUTING.md) - How to contribute to Steel Browser
+- [**Plugin Development**](docs/PLUGIN_DEVELOPMENT.md) - Guide to developing custom plugins
+- [**Multi-Session Testing**](docs/MULTI_SESSION_TESTING.md) - Testing multi-session functionality
+- [**Troubleshooting**](docs/TROUBLESHOOTING.md) - Common issues and solutions
+
+## 🤝 Get Involved
+Steel Browser is an open-source project, and we welcome contributions!
+
+- **Questions/ideas/feedback?** Come hangout on [Discord](https://discord.gg/steel-dev)
+- **Found a bug?** Open an issue on [GitHub](https://github.com/steel-dev/steel-browser/issues)
+- **Want to contribute?** Check out our [Contributing Guide](CONTRIBUTING.md) to get started
+- **Looking for good first issues?** Check issues labeled `good first issue` on GitHub
+
+## 📄 License
 [Apache 2.0](./LICENSE)
 
 ---

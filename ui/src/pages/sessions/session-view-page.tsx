@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { sessionService } from "@/services/session.service";
+import { authService } from "@/services/auth.service";
 import { LoadingSpinner } from "@/components/icons/LoadingSpinner";
 import type { Session } from "@/types/session";
 
@@ -187,7 +188,7 @@ export function SessionViewPage() {
           ref={iframeRef}
           src={`${session.debugUrl}${
             session.debugUrl.includes("?") ? "&" : "?"
-          }clipboardBridge=true`}
+          }clipboardBridge=true&token=${encodeURIComponent(authService.getCachedToken() || "")}`}
           sandbox="allow-same-origin allow-scripts allow-clipboard-write allow-clipboard-read allow-forms allow-modals allow-popups"
           className="w-full h-full border-0"
           allow="clipboard-read; clipboard-write"

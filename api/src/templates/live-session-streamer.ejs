@@ -992,8 +992,9 @@
               releaseButton.textContent = '释放中...';
 
               try {
-                  // Get auth token from localStorage (set by UI when user logs in)
-                  const authToken = localStorage.getItem('authToken');
+                  // Get auth token from URL parameter (passed from parent page)
+                  const urlParams = new URLSearchParams(window.location.search);
+                  const authToken = urlParams.get('token') || localStorage.getItem('auth_token');
                   const headers = {
                       'Content-Type': 'application/json'
                   };

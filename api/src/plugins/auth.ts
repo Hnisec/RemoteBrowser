@@ -48,26 +48,34 @@ async function updateUserActivity(userId: string): Promise<void> {
 }
 
 /**
- * Extract JWT token from Authorization header
+ * Extract JWT token from Authorization header or query parameter
  */
 function extractToken(request: FastifyRequest): string | null {
+  // First try Authorization header
   const authHeader = request.headers.authorization;
-  if (!authHeader) {
-    return null;
+  if (authHeader) {
+    const parts = authHeader.split(" ");
+    if (parts.length === 2 && parts[0].toLowerCase() === "bearer") {
+      return parts[1];
+    }
   }
 
-  const parts = authHeader.split(" ");
-  if (parts.length !== 2 || parts[0].toLowerCase() !== "bearer") {
-    return null;
+  // Fallback to query parameter (for iframe/embed scenarios)
+  const query = request.query as Record<string, string | undefined>;
+  if (query?.token) {
+    return query.token;
   }
 
-  return parts[1];
+  return null;
 }
 
 /**
  * Check if the path should be excluded from authentication
  */
-function isExcludedPath(path: string, excludePaths: string[], excludePrefixes: string[]): boolean {
+function isExcludedPath(url: string, excludePaths: string[], excludePrefixes: string[]): boolean {
+  // Extract pathname without query string
+  const path = url.split("?")[0];
+
   // Check exact matches
   if (excludePaths.includes(path)) {
     return true;
