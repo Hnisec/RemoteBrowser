@@ -1,11 +1,4 @@
 <br />
-<p align="center">
-<a href="https://steel.dev">
-  <img src="images/steel_header_logo.png" alt="Steel Logo" width="100">
-</a>
-</p>
-
-
 <h3 align="center"><b>Steel Browser</b></h3>
 <p align="center">
     <b>The open-source browser API for AI agents & apps.</b> <br />
@@ -38,9 +31,55 @@
   </a>
 </h4>
 
-<p align="center">
-  <img src="images/demo.gif" alt="Steel Demo" width="600">
-</p>
+## 📸 Screenshots
+
+<table>
+  <tr>
+    <td align="center"><b>Sessions Management</b></td>
+    <td align="center"><b>Session Details</b></td>
+  </tr>
+  <tr>
+    <td><img src="images/sessions.png" alt="Sessions" width="400"></td>
+    <td><img src="images/session_info.png" alt="Session Info" width="400"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Browser Control</b></td>
+    <td align="center"><b>Request Logs</b></td>
+  </tr>
+  <tr>
+    <td><img src="images/browser_act.png" alt="Browser Control" width="400"></td>
+    <td><img src="images/logs.png" alt="Logs" width="400"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Projects</b></td>
+    <td align="center"><b>System Info</b></td>
+  </tr>
+  <tr>
+    <td><img src="images/projects.png" alt="Projects" width="400"></td>
+    <td><img src="images/systeminfo.png" alt="System Info" width="400"></td>
+  </tr>
+</table>
+
+### Admin Dashboard
+
+<table>
+  <tr>
+    <td align="center"><b>User Management</b></td>
+    <td align="center"><b>Project Management</b></td>
+  </tr>
+  <tr>
+    <td><img src="images/users.png" alt="Users" width="400"></td>
+    <td><img src="images/admin_projects.png" alt="Admin Projects" width="400"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Session Management</b></td>
+    <td align="center"><b>Browser Sessions</b></td>
+  </tr>
+  <tr>
+    <td><img src="images/admin_sessions.png" alt="Admin Sessions" width="400"></td>
+    <td><img src="images/admin_chrome.png" alt="Admin Chrome" width="400"></td>
+  </tr>
+</table>
 
 ## ✨ Highlights
 
@@ -63,10 +102,6 @@ For detailed API documentation and examples, check out our [API reference](https
 > Steel Browser is actively developed and evolving. Your suggestions, ideas, and reported bugs help us immensely. Join the conversation on [Discord](https://discord.gg/steel-dev) or raise a GitHub issue.
 
 If you love open-source, AI, and dev tools, [we're hiring across the stack](https://steel-dev.notion.site/jobs-at-steel?pvs=74)!
-
-### Make sure to give us a star ⭐
-
-<img width="200" alt="Start us on Github!" src="images/star_img.png">
 
 ## 🏗️ Architecture Overview
 
